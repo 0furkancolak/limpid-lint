@@ -1,8 +1,7 @@
 //! Reads `limpid-lint.toml`: which rules run and with which threshold.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -23,19 +22,15 @@ pub struct Config {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(rename_all = "kebab-case")]
 struct RuleSettings {
     enabled: Option<bool>,
     max: Option<usize>,
+    include_tests: Option<bool>,
 }
 
 impl Config {
-    /// An explicitly named file must exist; the default file is optional.
-    pub fn load(explicit: Option<&Path>) -> Result<Self, String> {
-        let path = explicit.unwrap_or(Path::new(DEFAULT_FILE));
-        // Looks at the link itself: a dangling link is a mistake, not a missing file.
-        if explicit.is_none() && is_missing(path) {
-            return Ok(Self::default());
-        }
+    pub fn load(path: &Path) -> Result<Self, String> {
         let text = source::read_limited(path).map_err(|error| format!("{}: {error}", path.display()))?;
         Self::parse(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
@@ -52,8 +47,22 @@ impl Config {
         let enabled = settings.enabled.unwrap_or(true);
         enabled.then(|| settings.max.unwrap_or(rule.default_max()))
     }
+
+    pub fn includes_tests(&self, rule: Rule) -> bool {
+        let setting = self.rules.get(&rule).and_then(|settings| settings.include_tests);
+        setting.unwrap_or(rule.includes_tests_by_default())
+    }
 }
 
-fn is_missing(path: &Path) -> bool {
-    path.symlink_metadata().is_err_and(|error| error.kind() == ErrorKind::NotFound)
+/// The settings file for `checked_path`: the one in that directory or in the nearest one above it.
+/// This way a project's own settings apply wherever the program is started from.
+pub fn find_file(checked_path: &Path) -> Option<PathBuf> {
+    // A path that does not exist is reported when its files are searched.
+    let absolute = checked_path.canonicalize().ok()?;
+    absolute.ancestors().map(|directory| directory.join(DEFAULT_FILE)).find(|file| is_present(file))
+}
+
+/// Looks at a link itself: a dangling link is a mistake to report, not a missing file.
+fn is_present(file: &Path) -> bool {
+    file.symlink_metadata().is_ok()
 }

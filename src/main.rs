@@ -9,6 +9,7 @@ mod nesting;
 mod rules;
 mod silence;
 mod source;
+mod test_code;
 
 use std::process::ExitCode;
 
@@ -17,6 +18,7 @@ use cli::Command;
 fn main() -> ExitCode {
     let result = cli::parse(std::env::args_os().skip(1)).and_then(|command| match command {
         Command::Help => app::print_help(),
+        Command::Version => app::print_version(),
         Command::Check(options) => app::check_on_large_stack(options),
     });
 

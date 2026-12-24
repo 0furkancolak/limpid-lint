@@ -15,7 +15,7 @@ fn hidden_directories_are_skipped() {
 
 #[test]
 fn a_missing_path_is_reported() {
-    let discovery = rust_files(&[PathBuf::from("no-such-directory")]);
+    let discovery = rust_files(Path::new("no-such-directory"));
     assert!(discovery.files.is_empty());
     assert!(discovery.errors.concat().contains("no-such-directory"));
 }

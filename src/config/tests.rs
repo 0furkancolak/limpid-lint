@@ -21,12 +21,24 @@ fn a_rule_can_be_switched_off_or_given_a_threshold() {
 }
 
 #[test]
+fn only_magic_index_leaves_tests_alone_by_default() {
+    let config = Config::default();
+    for rule in Rule::ALL {
+        assert_eq!(config.includes_tests(rule), rule != Rule::MagicIndex);
+    }
+
+    let config = Config::parse("[rules.magic-index]\ninclude-tests = true\n").unwrap();
+    assert!(config.includes_tests(Rule::MagicIndex));
+}
+
+#[test]
 fn rejects_unknown_names_and_wrong_types() {
     let invalid = [
         "[rules.magic-indx]\nmax = 1",
         "[rules.magic-index]\nmaximum = 1",
         "[rules.magic-index]\nmax = -1",
         "[rules.magic-index]\nenabled = \"no\"",
+        "[rules.magic-index]\ninclude-tests = 1",
         "[rule.magic-index]\nmax = 1",
         "[rules",
     ];
@@ -37,6 +49,6 @@ fn rejects_unknown_names_and_wrong_types() {
 
 #[test]
 fn an_explicit_file_must_exist() {
-    let error = Config::load(Some(Path::new("no-such-dir/none.toml"))).unwrap_err();
+    let error = Config::load(Path::new("no-such-dir/none.toml")).unwrap_err();
     assert!(error.contains("no-such-dir/none.toml"), "{error}");
 }

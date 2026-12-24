@@ -197,3 +197,69 @@ fn help_succeeds_and_unknown_options_fail() {
     assert!(stdout(&help).contains("long-closure-chain"));
     assert_eq!(run(&directory, &["--fix"]).status.code(), Some(FAILED));
 }
+
+#[test]
+fn indices_in_tests_are_reported_only_on_request() {
+    let directory = workspace("test_code");
+    write(&directory, "Cargo.toml", "");
+    write(&directory, "tests/cli.rs", "fn helper() { b.2; }\n");
+    write(&directory, "src/parser/tests.rs", "fn helper() { b.2; }\n");
+    write(&directory, "src/lib.rs", "fn a() { b.2; }\n#[cfg(test)]\nmod t {\n    fn b() { b.3; }\n}\n");
+
+    let report = stdout(&run(&directory, &[]));
+    assert!(report.starts_with("src/lib.rs:1:"), "{report}");
+    assert_eq!(report.lines().count(), 1, "{report}");
+
+    write(&directory, "limpid-lint.toml", "[rules.magic-index]\ninclude-tests = true\n");
+    assert_eq!(stdout(&run(&directory, &[])).lines().count(), 4);
+}
+
+#[test]
+fn a_package_below_a_directory_called_tests_is_not_test_code() {
+    let directory = workspace("package_in_tests");
+    write(&directory, "tests/package/Cargo.toml", "");
+    write(&directory, "tests/package/src/lib.rs", "fn a() { b.2; }\n");
+    assert_eq!(run(&directory, &[]).status.code(), Some(FINDINGS));
+}
+
+#[test]
+fn other_rules_still_check_tests() {
+    let directory = workspace("other_rules_in_tests");
+    write(&directory, "tests/cli.rs", "fn a() { draw(1, true); }\n");
+    assert_eq!(run(&directory, &[]).status.code(), Some(FINDINGS));
+}
+
+#[test]
+fn each_checked_project_uses_its_own_settings() {
+    let directory = workspace("other_project");
+    let problem = "fn a() { b.2; }\n";
+    write(&directory, "here/a.rs", problem);
+    write(&directory, "there/limpid-lint.toml", "[rules.magic-index]\nenabled = false\n");
+    write(&directory, "there/src/b.rs", problem);
+    let here = directory.join("here");
+
+    for path in ["../there", "../there/src", "../there/src/b.rs"] {
+        let output = run(&here, &[path]);
+        assert_eq!(output.status.code(), Some(CLEAN), "settings ignored for {path}");
+        assert!(stderr(&output).contains("settings: "), "{}", stderr(&output));
+    }
+
+    let both = stdout(&run(&here, &[".", "../there"]));
+    assert!(both.starts_with("a.rs:1:"), "{both}");
+    assert_eq!(both.lines().count(), 1, "{both}");
+}
+
+#[test]
+fn a_file_named_twice_is_checked_once() {
+    let directory = workspace("named_twice");
+    write(&directory, "src/a.rs", "fn a() { b.2; }\n");
+    let output = run(&directory, &["src", "src/a.rs"]);
+    assert!(stderr(&output).contains("1 files checked, 1 findings"), "{}", stderr(&output));
+}
+
+#[test]
+fn version_names_the_program() {
+    let output = run(&workspace("version"), &["--version"]);
+    assert_eq!(output.status.code(), Some(CLEAN));
+    assert_eq!(stdout(&output), concat!("limpid-lint ", env!("CARGO_PKG_VERSION"), "\n"));
+}

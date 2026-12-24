@@ -9,12 +9,13 @@ mod tests;
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Help,
+    Version,
     Check(CheckOptions),
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct CheckOptions {
-    /// `None` means "use the default file if it exists".
+    /// `None` means "look for the default file near each path".
     pub config: Option<PathBuf>,
     pub paths: Vec<PathBuf>,
 }
@@ -25,6 +26,7 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("-h" | "--help") => return Ok(Command::Help),
+            Some("-V" | "--version") => return Ok(Command::Version),
             Some("--config") => options.config = Some(config_path(arguments.next())?),
             Some("--") => {
                 options.paths.extend(arguments.by_ref().map(PathBuf::from));

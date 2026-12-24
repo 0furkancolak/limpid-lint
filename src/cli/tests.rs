@@ -33,6 +33,12 @@ fn recognises_help() {
 }
 
 #[test]
+fn recognises_version() {
+    assert_eq!(parse_all(&["--version"]), Ok(Command::Version));
+    assert_eq!(parse_all(&["-V"]), Ok(Command::Version));
+}
+
+#[test]
 fn rejects_unknown_options_and_a_missing_config_path() {
     assert!(parse_all(&["--fix"]).unwrap_err().contains("--fix"));
     assert!(parse_all(&["--config"]).unwrap_err().contains("--config"));

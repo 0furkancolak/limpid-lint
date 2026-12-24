@@ -1,4 +1,4 @@
-//! Finds the Rust files below the paths given on the command line.
+//! Finds the Rust files below a path given on the command line.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -15,11 +15,9 @@ pub struct Discovery {
     pub errors: Vec<String>,
 }
 
-pub fn rust_files(paths: &[PathBuf]) -> Discovery {
+pub fn rust_files(path: &Path) -> Discovery {
     let mut discovery = Discovery::default();
-    for path in paths {
-        discovery.add_argument(path);
-    }
+    discovery.add_argument(path);
     discovery
 }
 

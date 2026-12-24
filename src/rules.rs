@@ -69,6 +69,11 @@ impl Rule {
         }
     }
 
+    /// Tests index into small, known data all the time, so a magic index is mostly noise there.
+    pub fn includes_tests_by_default(self) -> bool {
+        self != Self::MagicIndex
+    }
+
     pub fn check(self, file: &syn::File, max: usize) -> Vec<Finding> {
         match self {
             Self::PositionalBool => positional_bool::check(file, max),

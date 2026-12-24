@@ -5,6 +5,7 @@ mod cli;
 mod config;
 mod discover;
 mod finding;
+mod nesting;
 mod rules;
 mod silence;
 mod source;

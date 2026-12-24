@@ -11,6 +11,8 @@ fn reports_numbers_without_a_name() {
             "let city = row.2;",
             "let nested = row.0.1;",
             "let city = fields[4];",
+            "let city = fields[(4)];",
+            "let city = fields[4 as usize];",
             "let hex = fields[0x04];",
             "let header = &bytes[4..8];",
             "let header = &bytes[..=8];",
@@ -33,6 +35,7 @@ fn leaves_named_and_first_elements_alone() {
             "let header = &bytes[HEADER_START..HEADER_END];",
             "let all = &bytes[..];",
             "let price = prices[\"4\"];",
+            "let city = fields[CITY as usize];",
             "let buffer = [0; 16];",
         ],
     );

@@ -31,6 +31,8 @@ fn leaves_labelled_and_plain_values_alone() {
             "Some(true);",
             "Value::Bool(false);",
             "Cell::new(true);",
+            "drop(true);",
+            "std::hint::black_box(true);",
             "flag.store(true, Ordering::Relaxed);",
             "seen.insert(key, true);",
             "value.map_or(false, check);",

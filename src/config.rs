@@ -1,6 +1,7 @@
 //! Reads `limpid-lint.toml`: which rules run and with which threshold.
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -31,7 +32,8 @@ impl Config {
     /// An explicitly named file must exist; the default file is optional.
     pub fn load(explicit: Option<&Path>) -> Result<Self, String> {
         let path = explicit.unwrap_or(Path::new(DEFAULT_FILE));
-        if explicit.is_none() && !path.exists() {
+        // Looks at the link itself: a dangling link is a mistake, not a missing file.
+        if explicit.is_none() && is_missing(path) {
             return Ok(Self::default());
         }
         let text = source::read_limited(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -50,4 +52,8 @@ impl Config {
         let enabled = settings.enabled.unwrap_or(true);
         enabled.then(|| settings.max.unwrap_or(rule.default_max()))
     }
+}
+
+fn is_missing(path: &Path) -> bool {
+    path.symlink_metadata().is_err_and(|error| error.kind() == ErrorKind::NotFound)
 }

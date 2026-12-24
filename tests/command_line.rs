@@ -85,6 +85,19 @@ fn a_broken_config_stops_the_run() {
     assert!(stderr(&output).contains("magic-indx"));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_config_link_without_a_target_is_an_error() {
+    let directory = workspace("dangling_config");
+    write(&directory, "a.rs", "fn a() {}\n");
+    std::os::unix::fs::symlink("missing.toml", directory.join("limpid-lint.toml")).unwrap();
+
+    let output = run(&directory, &[]);
+
+    assert_eq!(output.status.code(), Some(FAILED));
+    assert!(stderr(&output).contains("limpid-lint.toml"));
+}
+
 #[test]
 fn a_silencing_comment_is_respected() {
     let directory = workspace("silence");
@@ -121,6 +134,12 @@ fn the_longest_accepted_expression_does_not_overflow_the_stack() {
     write(&directory, "assign.rs", format!("fn a() {{ x{} }}", "=x".repeat(depth / 2)));
     write(&directory, "closure.rs", format!("fn a() {{ {}x }}", "||".repeat(depth / 2)));
     write(&directory, "type.rs", format!("type A = {}u8;", "&".repeat(depth)));
+    write(
+        &directory,
+        "generic.rs",
+        format!("type A = {}u8{};", "T<'a, ".repeat(depth / 2), ">".repeat(depth / 2)),
+    );
+    write(&directory, "parameters.rs", format!("fn a() {{ {}x }}", "|a, b| ".repeat(depth / 5)));
     write(&directory, "try.rs", format!("fn a() {{ x{} }}", "?".repeat(depth)));
 
     let output = run(&directory, &[]);

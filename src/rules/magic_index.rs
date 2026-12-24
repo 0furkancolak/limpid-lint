@@ -47,7 +47,7 @@ impl<'ast> Visit<'ast> for Visitor {
     }
 }
 
-/// The literal in `[3]`, or the larger one in a range such as `[4..8]`.
+/// The literal in `[3]`, `[(3)]` or `[3 as usize]`, or the larger one in a range such as `[4..8]`.
 fn largest_literal(index: &Expr) -> Option<u128> {
     match index {
         Expr::Lit(ExprLit { lit: Lit::Int(number), .. }) => number.base10_parse().ok(),
@@ -55,6 +55,8 @@ fn largest_literal(index: &Expr) -> Option<u128> {
             let bounds = [start, end].into_iter().flatten();
             bounds.filter_map(|bound| largest_literal(bound)).max()
         }
+        Expr::Paren(node) => largest_literal(&node.expr),
+        Expr::Cast(node) => largest_literal(&node.expr),
         _ => None,
     }
 }

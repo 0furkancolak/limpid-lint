@@ -30,8 +30,8 @@ const TAKES_BOOL_AS_DATA: [&str; 13] = [
     "try_fold",
 ];
 
-/// `Cell::new(true)` and `Value::from(true)` only wrap the value.
-const WRAPS_ONE_VALUE: [&str; 2] = ["new", "from"];
+/// `Cell::new(true)` and `drop(true)` treat any value the same way.
+const TAKES_ANY_VALUE: [&str; 4] = ["new", "from", "drop", "black_box"];
 
 /// `set_visible(true)` already says what the value means.
 const NAMES_ITS_VALUE: [&str; 2] = ["set_", "with_"];
@@ -98,7 +98,7 @@ fn function_name(function: &Expr) -> Option<String> {
 fn explains_single_value(callee: &str) -> bool {
     // A capital letter means a tuple struct or enum variant: `Some(true)`, `Value::Bool(true)`.
     callee.starts_with(char::is_uppercase)
-        || WRAPS_ONE_VALUE.contains(&callee)
+        || TAKES_ANY_VALUE.contains(&callee)
         || NAMES_ITS_VALUE.iter().any(|prefix| callee.starts_with(prefix))
 }
 

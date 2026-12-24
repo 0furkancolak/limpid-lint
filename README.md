@@ -64,8 +64,8 @@ fn parse_header(bytes: &[u8]) -> u8 {
 draw(3, true); // limpid-lint: allow(positional-bool)
 ```
 
-- Kendi satırında duran yorum, hemen altında başlayan öğeyi, ifadeyi, `match` kolunu veya alan değerini kapsar. Öğenin nitelikleri (`#[...]`) varsa yorum onların üstünde durmalıdır.
-- Kodun arkasındaki yorum yalnızca o satırı kapsar. Bulgunun satırı ifadenin başladığı satırdır.
+- Kendi satırında duran yorum, hemen altında başlayan öğeyi, ifadeyi, `match` kolunu veya alan değerini kapsar. Öğenin nitelikleri (`#[...]`) varsa yorum onların üstünde durmalıdır. Virgülle ayrılmış makro argümanlarında da aynı şekilde çalışır.
+- Kodun arkasındaki yorum yalnızca o satırı kapsar; `vec![` satırının sonundaki yorum alttaki argümanları kapsamaz. Bulgunun satırı ifadenin başladığı satırdır.
 - Birden fazla kural virgülle ayrılabilir. Yanlış yazılmış kural adı sessizce geçilmez, hata olur.
 
 ## Clippy ile karşılaştırma
@@ -90,14 +90,14 @@ Karşılaştırma Clippy 0.1.97 ile yapıldı: lint listesi ve açıklamaları o
 ## Nasıl çalışır
 
 1. `discover` verilen yollardaki `.rs` dosyalarını bulur. Gizli klasörleri, `Cargo.toml` yanındaki `target` klasörünü ve sembolik bağlantıları atlar.
-2. `source` dosyayı okur ve `syn` ile sözdizimi ağacına çevirir. 1 MiB'den büyük, UTF-8 olmayan veya aşırı iç içe dosyalar çökme yerine hata üretir.
+2. `source` dosyayı okur ve `syn` ile sözdizimi ağacına çevirir. 1 MiB'den büyük veya UTF-8 olmayan dosyalar hata üretir. `nesting` aşırı iç içe kodu ayrıştırmadan önce reddeder, çünkü `syn` böyle bir dosyada yığını taşırıp programı çökertirdi.
 3. `rules` altındaki her kural ağacı kendi modülünde gezer. `println!` gibi makroların içi, virgülle ayrılmış ifadelerden oluşuyorsa kontrol edilir.
 4. `silence` yorumları bulur. Yorumlar ağaçta yer almadığı için iki token arasındaki metinde aranır; metin sabitlerinin içi yorum sanılmaz.
 5. `app` bulguları satır sırasıyla yazar ve çıkış kodunu belirler.
 
 Yanlış uyarıları azaltmak için bazı kullanımlar bilerek bildirilmez:
 
-- `positional-bool`: tek argümanlı metotlar (`options.append(true)`), `Some(true)` gibi tek değerli kurucular, tek argümanlı `new`, `from`, `set_...` ve `with_...` çağrıları, `bool` değerini veri olarak alan `store`, `insert`, `map_or`, `replace` gibi adlar.
+- `positional-bool`: tek argümanlı metotlar (`options.append(true)`), `Some(true)` gibi tek değerli kurucular, tek argümanlı `new`, `from`, `drop`, `black_box`, `set_...` ve `with_...` çağrıları, `bool` değerini veri olarak alan `store`, `insert`, `map_or`, `replace` gibi adlar.
 - `magic-index`: `.0` ve `[0]`.
 - `long-method-chain`: art arda gelen aynı metot (`command.arg(..).arg(..)`) bir kez sayılır.
 
@@ -108,8 +108,10 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - Araç yalnızca sözdizimine bakar, türleri bilmez. Yukarıdaki istisnalar ada göre çalışır: kendi yazdığınız `insert(key, true)` metodu da bildirilmez, `HashMap<u32, _>` üzerinde `map[..]` gibi bir kullanım ise dilim sanılabilir.
 - `positional-bool` tek argümanlı `parse(true)` metodunu ve `Window::new(true)` çağrısını bildirmez.
 - `magic-index` `.get(4)` ve `.nth(4)` çağrılarına bakmaz. `max` en az 0 olduğu için `.0` ve `[0]` hiçbir ayarla bildirilemez.
-- `macro_rules!` tanımlarının ve kendi söz dizimi olan makroların içi kontrol edilmez. `matches!` içinde yalnızca ilk argümana bakılır.
+- `macro_rules!` tanımlarının ve kendi söz dizimi olan makroların içi kontrol edilmez; bu makroların içindeki susturma yorumu yalnızca alttaki ilk satırı kapsar. `matches!` içinde yalnızca ilk argümana bakılır.
 - `large-test-module` yalnızca `#[cfg(test)]` ve `#[cfg(all(test, ...))]` modüllerini tanır.
+- Tek başına geçerli Rust dosyası olmayan `include!` parçaları, başında `---` bölümü olan cargo-script dosyaları ve yalnızca 2015 sürümünde geçerli sözdizimi ayrıştırılamaz. Bu dosyalar hata olarak yazılır ve çıkış kodu 2 olur.
+- İç içelik sınırı token sayısından tahmin edilir: tek bir ifade 5.000 token'ı aşarsa, örneğin binlerce halkalı tek bir zincirse, dosya reddedilir. Uzun `match` blokları ve listeler etkilenmez.
 - Susturma yalnızca `//` yorumuyla yapılır. Hiçbir bulguyu etkilemeyen susturma yorumları bildirilmez.
 - Klasör dışlama ayarı, otomatik düzeltme ve JSON çıktısı yoktur.
 - `target` dışında bir derleme klasörü kullanılıyorsa içindeki `.rs` dosyaları da taranır.

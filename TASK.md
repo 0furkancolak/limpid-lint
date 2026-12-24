@@ -10,6 +10,12 @@ Okunaksız Rust kalıplarını bulur.
 - Each rule can be switched off or given a threshold in a TOML file, and silenced for one item with a comment.
 - Every rule has tests for code it must report and code it must leave alone.
 - Run it on its own source; the result must be clean.
+- Files can be left out with `exclude` patterns in the TOML file, and files ignored by git are skipped unless that is switched off.
+- Besides text, the report can be written as JSON and as GitHub Actions annotations (`--format`).
+- Silencing comments that silence nothing are reported (`unused-allow`).
+- Test code is recognised through common test attributes (`#[rstest]`, `#[tokio::test]` and similar) and through `#[cfg(test)] mod x;` in the parent file.
+- `--changed` checks only the files staged in git, with their staged content, so it works as a pre-commit hook.
+- `long-method-chain` has a configurable list of allowed chain starts for builders, and `--explain <rule>` describes a rule.
 
 ## Done
 

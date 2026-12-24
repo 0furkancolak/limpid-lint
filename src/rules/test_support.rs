@@ -1,6 +1,6 @@
 //! Runs one rule with its default threshold on a piece of source text.
 
-use super::Rule;
+use super::{Rule, RuleOptions};
 use crate::source;
 
 pub fn reported_lines(rule: Rule, text: &str) -> Vec<usize> {
@@ -9,7 +9,8 @@ pub fn reported_lines(rule: Rule, text: &str) -> Vec<usize> {
 
 pub fn reported_lines_with_max(rule: Rule, text: &str, max: usize) -> Vec<usize> {
     let parsed = source::parse(text).unwrap();
-    rule.check(&parsed.ast, max).iter().map(|finding| finding.start.line).collect()
+    let options = RuleOptions { max, allowed_starts: Vec::new() };
+    rule.check(&parsed.ast, &options).iter().map(|finding| finding.start.line).collect()
 }
 
 /// Wraps each statement in a function, one statement per line, starting at line 1.

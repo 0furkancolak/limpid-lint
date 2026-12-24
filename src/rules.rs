@@ -23,15 +23,24 @@ pub enum Rule {
     LargeTestModule,
     LongMethodChain,
     LongClosureChain,
+    UnusedAllow,
+}
+
+/// The settings a rule needs while it runs.
+pub struct RuleOptions {
+    pub max: usize,
+    /// Only for [`Rule::LongMethodChain`]: chains that begin with one of these calls are fine.
+    pub allowed_starts: Vec<String>,
 }
 
 impl Rule {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::PositionalBool,
         Self::MagicIndex,
         Self::LargeTestModule,
         Self::LongMethodChain,
         Self::LongClosureChain,
+        Self::UnusedAllow,
     ];
 
     /// The name used in reports, in the configuration file and in silencing comments.
@@ -42,6 +51,7 @@ impl Rule {
             Self::LargeTestModule => "large-test-module",
             Self::LongMethodChain => "long-method-chain",
             Self::LongClosureChain => "long-closure-chain",
+            Self::UnusedAllow => "unused-allow",
         }
     }
 
@@ -57,12 +67,13 @@ impl Rule {
             Self::LargeTestModule => "lines allowed in an inline test module",
             Self::LongMethodChain => "method calls allowed in one chain",
             Self::LongClosureChain => "calls taking a closure allowed in one chain",
+            Self::UnusedAllow => "rule names without effect allowed in one comment",
         }
     }
 
     pub fn default_max(self) -> usize {
         match self {
-            Self::PositionalBool | Self::MagicIndex => 0,
+            Self::PositionalBool | Self::MagicIndex | Self::UnusedAllow => 0,
             Self::LargeTestModule => 50,
             Self::LongMethodChain => 6,
             Self::LongClosureChain => 3,
@@ -74,13 +85,16 @@ impl Rule {
         self != Self::MagicIndex
     }
 
-    pub fn check(self, file: &syn::File, max: usize) -> Vec<Finding> {
+    pub fn check(self, file: &syn::File, options: &RuleOptions) -> Vec<Finding> {
+        let max = options.max;
         match self {
             Self::PositionalBool => positional_bool::check(file, max),
             Self::MagicIndex => magic_index::check(file, max),
             Self::LargeTestModule => large_test_module::check(file, max),
-            Self::LongMethodChain => long_chain::check(file, max, CountedLinks::Methods),
-            Self::LongClosureChain => long_chain::check(file, max, CountedLinks::Closures),
+            Self::LongMethodChain => long_chain::check(file, options, CountedLinks::Methods),
+            Self::LongClosureChain => long_chain::check(file, options, CountedLinks::Closures),
+            // Known only after the other rules ran: see `Silences::without_effect`.
+            Self::UnusedAllow => Vec::new(),
         }
     }
 }

@@ -2,9 +2,9 @@
 
 use syn::spanned::Spanned;
 use syn::visit::Visit;
-use syn::{Expr, ExprMethodCall, Macro};
+use syn::{Expr, ExprCall, ExprMethodCall, Macro};
 
-use super::{Rule, macro_arguments};
+use super::{Rule, RuleOptions, macro_arguments};
 use crate::finding::Finding;
 
 #[cfg(test)]
@@ -17,19 +17,19 @@ pub enum CountedLinks {
     Closures,
 }
 
-pub fn check(file: &syn::File, max: usize, counted: CountedLinks) -> Vec<Finding> {
-    let mut visitor = Visitor { max, counted, findings: Vec::new() };
+pub fn check(file: &syn::File, options: &RuleOptions, counted: CountedLinks) -> Vec<Finding> {
+    let mut visitor = Visitor { options, counted, findings: Vec::new() };
     visitor.visit_file(file);
     visitor.findings
 }
 
-struct Visitor {
-    max: usize,
+struct Visitor<'options> {
+    options: &'options RuleOptions,
     counted: CountedLinks,
     findings: Vec<Finding>,
 }
 
-impl<'ast> Visit<'ast> for Visitor {
+impl<'ast> Visit<'ast> for Visitor<'_> {
     /// Only the last call of a chain gets here, because the links are walked as a whole below.
     fn visit_expr_method_call(&mut self, node: &'ast ExprMethodCall) {
         let chain = Chain::ending_at(node);
@@ -46,13 +46,14 @@ impl<'ast> Visit<'ast> for Visitor {
     }
 }
 
-impl Visitor {
+impl Visitor<'_> {
     fn report_if_long(&mut self, chain: &Chain) {
         let (rule, count, links) = match self.counted {
             CountedLinks::Methods => (Rule::LongMethodChain, chain.method_count(), "method calls"),
             CountedLinks::Closures => (Rule::LongClosureChain, chain.closure_count(), "calls with closures"),
         };
-        if count > self.max {
+        let is_allowed = self.options.allowed_starts.iter().any(|start| chain.starts_with(start));
+        if count > self.options.max && !is_allowed {
             let message =
                 format!("{count} {links} in one chain; name an intermediate result or extract a function");
             self.findings.push(Finding::new(rule, chain.root.span(), message));
@@ -82,6 +83,19 @@ impl<'ast> Chain<'ast> {
                 _ => return chain,
             };
         }
+    }
+
+    /// Whether the chain begins with a call such as `std::process::Command::new(..)`, where `start`
+    /// gives the last parts of the name: `Command::new`.
+    fn starts_with(&self, start: &str) -> bool {
+        let Expr::Call(ExprCall { func, .. }) = self.root else {
+            return false;
+        };
+        let Expr::Path(function) = &**func else {
+            return false;
+        };
+        let mut names = function.path.segments.iter().rev();
+        start.rsplit("::").all(|expected| names.next().is_some_and(|name| name.ident == expected))
     }
 
     /// Repeating one method, as in `command.arg(..).arg(..)`, counts once: it reads like a list.

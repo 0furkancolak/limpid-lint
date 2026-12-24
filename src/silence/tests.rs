@@ -1,11 +1,13 @@
 use super::*;
+use crate::rules::RuleOptions;
 use crate::source;
 
 /// Lines still reported by `positional-bool` after the comments are applied.
 fn remaining_lines(text: &str) -> Vec<usize> {
     let parsed = source::parse(text).unwrap();
     let silences = Silences::collect(&parsed).unwrap();
-    let findings = Rule::PositionalBool.check(&parsed.ast, Rule::PositionalBool.default_max());
+    let options = RuleOptions { max: Rule::PositionalBool.default_max(), allowed_starts: Vec::new() };
+    let findings = Rule::PositionalBool.check(&parsed.ast, &options);
     findings.iter().filter(|finding| !silences.covers(finding)).map(|finding| finding.start.line).collect()
 }
 

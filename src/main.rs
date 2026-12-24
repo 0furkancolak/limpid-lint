@@ -4,12 +4,18 @@ mod app;
 mod cli;
 mod config;
 mod discover;
+mod exclusions;
+mod explain;
 mod finding;
+mod git;
 mod nesting;
+mod reader;
+mod report;
 mod rules;
 mod silence;
 mod source;
 mod test_code;
+mod test_files;
 
 use std::process::ExitCode;
 
@@ -19,6 +25,7 @@ fn main() -> ExitCode {
     let result = cli::parse(std::env::args_os().skip(1)).and_then(|command| match command {
         Command::Help => app::print_help(),
         Command::Version => app::print_version(),
+        Command::Explain(rule) => app::explain(rule),
         Command::Check(options) => app::check_on_large_stack(options),
     });
 

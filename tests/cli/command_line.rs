@@ -1,43 +1,9 @@
-//! Runs the real program on real files.
-
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+use std::process::{Command, Stdio};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_limpid-lint");
-
-const CLEAN: i32 = 0;
-const FINDINGS: i32 = 1;
-const FAILED: i32 = 2;
-
-/// An empty directory of its own for each test, inside Cargo's build directory.
-fn workspace(name: &str) -> PathBuf {
-    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if directory.exists() {
-        fs::remove_dir_all(&directory).unwrap();
-    }
-    fs::create_dir_all(&directory).unwrap();
-    directory
-}
-
-fn write(directory: &Path, name: &str, text: impl AsRef<[u8]>) {
-    let path = directory.join(name);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
-}
-
-fn run(directory: &Path, arguments: &[&str]) -> Output {
-    Command::new(PROGRAM).current_dir(directory).args(arguments).output().unwrap()
-}
-
-fn stdout(output: &Output) -> String {
-    String::from_utf8(output.stdout.clone()).unwrap()
-}
-
-fn stderr(output: &Output) -> String {
-    String::from_utf8(output.stderr.clone()).unwrap()
-}
+use crate::workspace::{CLEAN, FAILED, FINDINGS, PROGRAM, git, run, stderr, stdout, workspace, write};
 
 #[test]
 fn its_own_source_is_clean() {
@@ -150,6 +116,8 @@ fn the_longest_accepted_expression_does_not_overflow_the_stack() {
 #[test]
 fn build_output_and_hidden_directories_are_skipped() {
     let directory = workspace("skipped");
+    // A repository of its own, so the ignore rules of this project do not reach into it.
+    git(&directory, &["init", "-q"]);
     let problem = "fn a() { b.2; }\n";
     write(&directory, "Cargo.toml", "");
     write(&directory, "target/debug/generated.rs", problem);

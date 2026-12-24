@@ -3,7 +3,7 @@
 //! A comment on its own line covers the item, statement or expression that starts right after it.
 //! A comment behind code covers that line only.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::RangeInclusive;
 
 use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
@@ -19,11 +19,20 @@ use crate::source::ParsedSource;
 mod tests;
 
 const MARKER: &str = "limpid-lint:";
+const FILE_START: LineColumn = LineColumn { line: 1, column: 0 };
 
 /// The rules named in one comment and the lines they are silenced on.
 struct Silence {
     rules: Vec<Rule>,
     lines: RangeInclusive<usize>,
+    /// Where the comment itself stands.
+    comment: LineColumn,
+}
+
+impl Silence {
+    fn covers(&self, finding: &Finding) -> bool {
+        self.rules.contains(&finding.rule) && self.lines.contains(&finding.start.line)
+    }
 }
 
 pub struct Silences(Vec<Silence>);
@@ -37,26 +46,54 @@ impl Silences {
         let mut silences = Vec::new();
         for comment in comments {
             let rules = parse_rules(comment.instruction)
-                .map_err(|problem| format!("line {}: {problem}", comment.line))?;
+                .map_err(|problem| format!("line {}: {problem}", comment.start.line))?;
             let lines = match comment.next_code {
                 Some(start) => start.line..=covered_nodes.last_line(start),
-                None => comment.line..=comment.line,
+                None => comment.start.line..=comment.start.line,
             };
-            silences.push(Silence { rules, lines });
+            silences.push(Silence { rules, lines, comment: comment.start });
         }
         Ok(Self(silences))
     }
 
     pub fn covers(&self, finding: &Finding) -> bool {
         let Self(silences) = self;
-        silences.iter().any(|silence| {
-            silence.rules.contains(&finding.rule) && silence.lines.contains(&finding.start.line)
-        })
+        silences.iter().any(|silence| silence.covers(finding))
+    }
+
+    /// Comments that name more than `max` rules without silencing any of the `findings`.
+    /// Rules that did not run cannot be judged. A comment can allow itself to have no effect,
+    /// for example because the problem only exists on some platforms.
+    pub fn without_effect(
+        &self,
+        findings: &[Finding],
+        has_run: impl Fn(Rule) -> bool,
+        max: usize,
+    ) -> Vec<Finding> {
+        let Self(silences) = self;
+        let mut useless = Vec::new();
+        for silence in silences {
+            if silence.rules.contains(&Rule::UnusedAllow) {
+                continue;
+            }
+            let used: BTreeSet<Rule> = findings
+                .iter()
+                .filter(|finding| silence.covers(finding))
+                .map(|finding| finding.rule)
+                .collect();
+            let is_unused = |rule: &&Rule| has_run(**rule) && !used.contains(rule);
+            let names: Vec<&str> = silence.rules.iter().filter(is_unused).map(|rule| rule.name()).collect();
+            if names.len() > max {
+                let message = format!("nothing to silence here for {}; remove it", names.join(", "));
+                useless.push(Finding { rule: Rule::UnusedAllow, start: silence.comment, message });
+            }
+        }
+        useless
     }
 }
 
 struct MarkedComment<'text> {
-    line: usize,
+    start: LineColumn,
     /// What follows the marker.
     instruction: &'text str,
     /// Where the covered code starts, or `None` for a comment behind code.
@@ -67,14 +104,14 @@ struct MarkedComment<'text> {
 /// Searching only there keeps string literals from being mistaken for comments.
 fn marked_comments<'text>(source: &ParsedSource<'text>) -> Vec<MarkedComment<'text>> {
     let mut comments = Vec::new();
-    let mut code_end = CodeEnd { offset: 0, line: 1, has_code: false };
+    let mut code_end = CodeEnd { offset: 0, position: FILE_START, has_code: false };
 
     for span in token_spans(&source.tokens) {
         let range = span.byte_range();
         let gap = source.text.get(code_end.offset..range.start).unwrap_or_default();
         comments.extend(marked_comments_in_gap(gap, &code_end, Some(span.start())));
         if range.end > code_end.offset {
-            code_end = CodeEnd { offset: range.end, line: span.end().line, has_code: true };
+            code_end = CodeEnd { offset: range.end, position: span.end(), has_code: true };
         }
     }
 
@@ -86,7 +123,7 @@ fn marked_comments<'text>(source: &ParsedSource<'text>) -> Vec<MarkedComment<'te
 /// Where the last token before a gap ends.
 struct CodeEnd {
     offset: usize,
-    line: usize,
+    position: LineColumn,
     /// False before the first token of the file.
     has_code: bool,
 }
@@ -103,7 +140,7 @@ fn marked_comments_in_gap<'text>(
         };
         let is_behind_code = code_end.has_code && comment.line_in_gap == 0;
         comments.push(MarkedComment {
-            line: code_end.line + comment.line_in_gap,
+            start: comment.start(code_end),
             instruction,
             next_code: next_code.filter(|_| !is_behind_code),
         });
@@ -114,8 +151,19 @@ fn marked_comments_in_gap<'text>(
 struct LineComment<'text> {
     /// Counted from zero.
     line_in_gap: usize,
+    /// Characters between the line break, or the start of the gap, and the comment.
+    column_in_gap: usize,
     /// Without the leading `//`.
     text: &'text str,
+}
+
+impl LineComment<'_> {
+    fn start(&self, code_end: &CodeEnd) -> LineColumn {
+        let line = code_end.position.line + self.line_in_gap;
+        let is_on_code_line = self.line_in_gap == 0;
+        let column_before_gap = if is_on_code_line { code_end.position.column } else { 0 };
+        LineColumn { line, column: column_before_gap + self.column_in_gap }
+    }
 }
 
 /// The `//` comments between two tokens. Whatever stands inside `/* ... */` is skipped.
@@ -131,7 +179,8 @@ fn line_comments(gap: &str) -> Vec<LineComment<'_>> {
             block_comment_length(comment)
         } else {
             let line = comment.lines().next().unwrap_or_default();
-            comments.push(LineComment { line_in_gap, text: line.trim_start_matches('/') });
+            let column_in_gap = characters_in_last_line(&gap[..gap.len() - comment.len()]);
+            comments.push(LineComment { line_in_gap, column_in_gap, text: line.trim_start_matches('/') });
             line.len()
         };
         let (skipped, remaining) = comment.split_at(length);
@@ -161,6 +210,10 @@ fn block_comment_length(text: &str) -> usize {
         }
     }
     text.len()
+}
+
+fn characters_in_last_line(text: &str) -> usize {
+    text.chars().rev().take_while(|character| *character != '\n').count()
 }
 
 fn count_line_breaks(text: &str) -> usize {

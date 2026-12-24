@@ -2,21 +2,24 @@
 
 use std::ffi::OsStr;
 use std::ops::RangeInclusive;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use proc_macro2::{LineColumn, Span};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Attribute, ImplItemFn, ItemFn, ItemMod, Meta, Token};
+use syn::{Attribute, ImplItemFn, ItemFn, ItemImpl, ItemMod, Meta, Token};
 
 #[cfg(test)]
 mod tests;
 
 const TEST_DIRECTORY: &str = "tests";
 
-/// `#[cfg(test)] mod tests;` stands in the parent file, so the file itself is known by its name.
+/// Known by their name, even when the parent file cannot be read.
 const TEST_FILES: [&str; 2] = ["tests.rs", "test.rs"];
+
+const TEST_ATTRIBUTES: [&str; 8] =
+    ["test", "rstest", "fixture", "test_case", "test_matrix", "quickcheck", "wasm_bindgen_test", "bench"];
 
 /// The parts of one file that only run as tests.
 pub enum TestCode {
@@ -50,13 +53,10 @@ fn is_test_file(path: &Path) -> bool {
 
 /// The part of `path` below the nearest `Cargo.toml`: a package that itself lives in some
 /// directory called `tests` is not test code.
-fn path_in_package(path: &Path) -> PathBuf {
-    let Ok(absolute) = path.canonicalize() else {
-        return path.to_owned();
-    };
-    let package = absolute.ancestors().skip(1).find(|directory| directory.join("Cargo.toml").exists());
-    let inside = package.and_then(|directory| absolute.strip_prefix(directory).ok());
-    inside.unwrap_or(path).to_owned()
+fn path_in_package(path: &Path) -> &Path {
+    let package = path.ancestors().skip(1).find(|directory| directory.join("Cargo.toml").exists());
+    let inside = package.and_then(|directory| path.strip_prefix(directory).ok());
+    inside.unwrap_or(path)
 }
 
 struct TestItemFinder {
@@ -82,15 +82,21 @@ impl<'ast> Visit<'ast> for TestItemFinder {
         visit::visit_item_fn(self, node);
     }
 
+    fn visit_item_impl(&mut self, node: &'ast ItemImpl) {
+        self.add_if_test(&node.attrs, node.span());
+        visit::visit_item_impl(self, node);
+    }
+
     fn visit_impl_item_fn(&mut self, node: &'ast ImplItemFn) {
         self.add_if_test(&node.attrs, node.span());
         visit::visit_impl_item_fn(self, node);
     }
 }
 
-/// `#[test]`, and variants such as `#[tokio::test]`.
+/// The last part of the name decides, so `#[tokio::test]` and `#[rstest::rstest]` count too.
 fn is_test_marker(attribute: &Attribute) -> bool {
-    attribute.path().segments.last().is_some_and(|name| name.ident == "test")
+    let name = attribute.path().segments.last();
+    name.is_some_and(|name| TEST_ATTRIBUTES.iter().any(|known| name.ident == known))
 }
 
 pub fn is_cfg_test(attribute: &Attribute) -> bool {

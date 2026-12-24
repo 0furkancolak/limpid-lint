@@ -27,9 +27,12 @@ pub fn read_limited(path: &Path) -> Result<String, String> {
         return Err("not a regular file".to_owned());
     }
 
-    let file = File::open(path).map_err(|error| error.to_string())?;
+    read_text(File::open(path).map_err(|error| error.to_string())?)
+}
+
+pub fn read_text(input: impl Read) -> Result<String, String> {
     let mut bytes = Vec::new();
-    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+    input.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err(format!("larger than {MAX_FILE_BYTES} bytes"));
     }

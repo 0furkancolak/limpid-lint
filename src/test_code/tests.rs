@@ -57,3 +57,23 @@ fn recognises_test_files_by_their_path() {
         assert!(!is_test_file(Path::new(path)), "wrongly recognised: {path}");
     }
 }
+
+#[test]
+fn recognises_other_test_attributes_and_implementations() {
+    let test_items = [
+        "#[rstest] fn a() {}",
+        "#[rstest::rstest] fn a() {}",
+        "#[fixture] fn a() {}",
+        "#[test_case(1; \"one\")] fn a() {}",
+        "#[quickcheck] fn a() {}",
+        "#[wasm_bindgen_test] fn a() {}",
+        "#[test_log::test] fn a() {}",
+        "#[cfg(test)] impl A {}",
+    ];
+    for text in test_items {
+        assert_eq!(test_lines(text), [1], "missed: {text}");
+    }
+    for text in ["#[tested] fn a() {}", "#[test::other] fn a() {}", "#[cfg(unix)] impl A {}"] {
+        assert!(test_lines(text).is_empty(), "wrongly recognised: {text}");
+    }
+}

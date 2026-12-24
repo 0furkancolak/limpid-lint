@@ -52,3 +52,12 @@ fn an_explicit_file_must_exist() {
     let error = Config::load(Path::new("no-such-dir/none.toml")).unwrap_err();
     assert!(error.contains("no-such-dir/none.toml"), "{error}");
 }
+
+#[test]
+fn allowed_starts_must_be_function_names_of_the_right_rule() {
+    let config = Config::parse("[rules.long-method-chain]\nallowed-starts = [\"Query::select\"]").unwrap();
+    assert_eq!(config.options(Rule::LongMethodChain).unwrap().allowed_starts, ["Query::select"]);
+
+    assert!(Config::parse("[rules.long-method-chain]\nallowed-starts = [\"a b\"]").is_err());
+    assert!(Config::parse("[rules.magic-index]\nallowed-starts = [\"a\"]").is_err());
+}

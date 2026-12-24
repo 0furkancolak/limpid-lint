@@ -1,0 +1,59 @@
+//! `--format json` and `--format github`.
+
+use serde_json::{Value, json};
+
+use crate::workspace::{CLEAN, FAILED, FINDINGS, run, stderr, stdout, workspace, write};
+
+#[test]
+fn json_lists_findings_and_errors() {
+    let directory = workspace("json");
+    write(&directory, "a.rs", "fn a() {\n    b.2;\n}\n");
+    write(&directory, "broken.rs", "fn a( {\n");
+
+    let output = run(&directory, &["--format", "json"]);
+
+    assert_eq!(output.status.code(), Some(FAILED));
+    let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let message = "tuple field `.2` has no name; destructure it or use a struct";
+    let finding = json!({"file": "a.rs", "line": 2, "column": 7, "rule": "magic-index", "message": message});
+    assert_eq!(report["findings"], json!([finding]));
+    assert_eq!(report["errors"][0]["file"], "broken.rs");
+    assert_eq!(report["files_checked"], 2);
+}
+
+#[test]
+fn json_without_findings_is_still_a_document() {
+    let directory = workspace("json_clean");
+    let output = run(&directory, &["--format=json"]);
+    assert_eq!(output.status.code(), Some(CLEAN));
+    let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report, json!({"files_checked": 0, "findings": [], "errors": []}));
+}
+
+#[test]
+fn github_annotations_are_escaped() {
+    let directory = workspace("github");
+    write(&directory, "a,b:100%.rs", "fn a() { b.2; }\n");
+    write(&directory, "broken.rs", "fn a( {\n");
+
+    let output = run(&directory, &["--format", "github"]);
+
+    let report = stdout(&output);
+    let expected =
+        "::warning file=a%2Cb%3A100%25.rs,line=1,col=12,title=limpid-lint magic-index::tuple field `.2`";
+    assert!(report.starts_with(expected), "{report}");
+    assert!(report.contains("::error file=broken.rs,title=limpid-lint::line 1: "), "{report}");
+    assert_eq!(output.status.code(), Some(FAILED));
+}
+
+#[test]
+fn text_is_the_default_and_unknown_formats_are_refused() {
+    let directory = workspace("format_names");
+    write(&directory, "a.rs", "fn a() { b.2; }\n");
+    assert_eq!(stdout(&run(&directory, &[])), stdout(&run(&directory, &["--format", "text"])));
+    assert_eq!(run(&directory, &["--format", "text"]).status.code(), Some(FINDINGS));
+
+    let refused = run(&directory, &["--format", "xml"]);
+    assert_eq!(refused.status.code(), Some(FAILED));
+    assert!(stderr(&refused).contains("text, json, github"));
+}

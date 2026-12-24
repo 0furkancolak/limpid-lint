@@ -6,7 +6,7 @@ fn parse_all(arguments: &[&str]) -> Result<Command, String> {
 
 fn check(config: Option<&str>, paths: &[&str]) -> Command {
     let paths = paths.iter().map(PathBuf::from).collect();
-    Command::Check(CheckOptions { config: config.map(PathBuf::from), paths })
+    Command::Check(CheckOptions { config: config.map(PathBuf::from), paths, ..CheckOptions::default() })
 }
 
 #[test]
@@ -55,4 +55,23 @@ fn recognises_version() {
 fn rejects_unknown_options_and_a_missing_config_path() {
     assert!(parse_all(&["--fix"]).unwrap_err().contains("--fix"));
     assert!(parse_all(&["--config"]).unwrap_err().contains("--config"));
+}
+
+#[test]
+fn reads_format_and_selection() {
+    let expected = CheckOptions {
+        format: Format::Json,
+        selection: Selection::Changed,
+        paths: vec![PathBuf::from("src")],
+        ..CheckOptions::default()
+    };
+    assert_eq!(parse_all(&["--changed", "--format=json", "src"]), Ok(Command::Check(expected)));
+    assert!(parse_all(&["--changed=yes"]).unwrap_err().contains("unknown option"));
+}
+
+#[test]
+fn explains_known_rules_only() {
+    assert_eq!(parse_all(&["--explain", "magic-index"]), Ok(Command::Explain(Rule::MagicIndex)));
+    assert!(parse_all(&["--explain=magic"]).unwrap_err().contains("magic-index"));
+    assert!(parse_all(&["--explain"]).unwrap_err().contains("--explain needs"));
 }

@@ -1,71 +1,108 @@
 //! Finds the Rust files below a path given on the command line.
 
 use std::collections::BTreeSet;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+
+use ignore::{DirEntry, WalkBuilder};
+
+use crate::exclusions::Exclusions;
+use crate::git::GitIndex;
+use crate::report::FileError;
 
 #[cfg(test)]
 mod tests;
 
-/// Files in a stable order, plus one message per path that could not be read.
+/// Files in a stable order, plus one error per path that could not be read.
 #[derive(Debug, Default)]
 pub struct Discovery {
-    pub files: BTreeSet<PathBuf>,
-    pub errors: Vec<String>,
+    pub files: BTreeSet<SourceFile>,
+    pub errors: Vec<FileError>,
 }
 
-pub fn rust_files(path: &Path) -> Discovery {
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct SourceFile {
+    /// The path as the user would type it.
+    pub display: PathBuf,
+    pub absolute: PathBuf,
+}
+
+/// Whether files ignored by git are left out.
+#[derive(Clone, Copy, PartialEq)]
+pub enum GitIgnored {
+    Skip,
+    Check,
+}
+
+pub fn rust_files(path: &Path, exclusions: &Exclusions, git_ignored: GitIgnored) -> Discovery {
     let mut discovery = Discovery::default();
-    discovery.add_argument(path);
+    match path.canonicalize() {
+        Ok(absolute) if absolute.is_dir() => discovery.add_directory(path, &absolute, git_ignored),
+        // A file named by the user is checked whatever its extension is.
+        Ok(absolute) => discovery.add_file(path, absolute),
+        Err(error) => discovery.add_error(path, &error.to_string()),
+    }
+    discovery.files.retain(|file| !exclusions.contain_file(&file.absolute));
     discovery
 }
 
+/// The staged Rust files below `path`.
+pub fn changed_rust_files(
+    path: &Path,
+    exclusions: &Exclusions,
+    index: &GitIndex,
+) -> Result<Discovery, String> {
+    let mut discovery = Discovery::default();
+    for relative in index.changed_files(path)? {
+        let is_skipped = relative.ancestors().skip(1).any(|directory| {
+            !directory.as_os_str().is_empty() && is_skipped_directory(&index.root().join(directory))
+        });
+        let absolute = index.root().join(relative);
+        if has_rust_extension(&absolute) && !is_skipped && !exclusions.contain_file(&absolute) {
+            let display = index.display_path(&absolute);
+            discovery.files.insert(SourceFile { display, absolute });
+        }
+    }
+    Ok(discovery)
+}
+
 impl Discovery {
-    /// A file named by the user is checked whatever its extension is.
-    fn add_argument(&mut self, path: &Path) {
-        match fs::metadata(path) {
-            Ok(metadata) if metadata.is_dir() => self.add_directory(path),
-            Ok(_) => self.add_file(path),
-            Err(error) => self.add_error(path, &error),
-        }
-    }
-
-    fn add_directory(&mut self, directory: &Path) {
-        // An explicit stack instead of recursion: directory depth is not under our control.
-        let mut pending = vec![directory.to_owned()];
-        while let Some(directory) = pending.pop() {
-            match self.read_directory(&directory) {
-                Ok(children) => pending.extend(children),
-                Err(error) => self.add_error(&directory, &error),
+    fn add_directory(&mut self, directory: &Path, absolute: &Path, git_ignored: GitIgnored) {
+        let respects_git = git_ignored == GitIgnored::Skip;
+        let mut walk = WalkBuilder::new(directory);
+        // Hidden directories are left out by `is_entered`; `.ignore` files belong to other tools.
+        walk.hidden(false).ignore(false).filter_entry(is_entered);
+        walk.git_ignore(respects_git).git_exclude(respects_git).git_global(respects_git);
+        for entry in walk.build() {
+            match entry {
+                Ok(entry) if is_rust_file(&entry) => {
+                    let inside = entry.path().strip_prefix(directory).unwrap_or(entry.path());
+                    self.add_file(entry.path(), absolute.join(inside));
+                }
+                Ok(_) => {}
+                Err(error) => self.add_error(directory, &error.to_string()),
             }
         }
     }
 
-    /// Records the Rust files in `directory` and returns the subdirectories to visit.
-    fn read_directory(&mut self, directory: &Path) -> io::Result<Vec<PathBuf>> {
-        let mut children = Vec::new();
-        for entry in fs::read_dir(directory)? {
-            let entry = entry?;
-            let path = entry.path();
-            // This type does not follow symbolic links, so a link cycle cannot trap the walk.
-            let file_type = entry.file_type()?;
-            if file_type.is_dir() && !is_skipped_directory(&path) {
-                children.push(path);
-            } else if file_type.is_file() && has_rust_extension(&path) {
-                self.add_file(&path);
-            }
-        }
-        Ok(children)
+    fn add_file(&mut self, path: &Path, absolute: PathBuf) {
+        let display = path.strip_prefix(".").unwrap_or(path).to_owned();
+        self.files.insert(SourceFile { display, absolute });
     }
 
-    fn add_file(&mut self, path: &Path) {
-        self.files.insert(path.strip_prefix(".").unwrap_or(path).to_owned());
+    fn add_error(&mut self, path: &Path, message: &str) {
+        self.errors.push(FileError { path: path.to_owned(), message: message.to_owned() });
     }
+}
 
-    fn add_error(&mut self, path: &Path, error: &io::Error) {
-        self.errors.push(format!("{}: {error}", path.display()));
-    }
+/// The directory named by the user is entered even if it is hidden.
+fn is_entered(entry: &DirEntry) -> bool {
+    let is_directory = entry.file_type().is_some_and(|file_type| file_type.is_dir());
+    entry.depth() == 0 || !is_directory || !is_skipped_directory(entry.path())
+}
+
+/// Links are not followed, so a link cycle cannot trap the walk.
+fn is_rust_file(entry: &DirEntry) -> bool {
+    entry.file_type().is_some_and(|file_type| file_type.is_file()) && has_rust_extension(entry.path())
 }
 
 fn has_rust_extension(path: &Path) -> bool {

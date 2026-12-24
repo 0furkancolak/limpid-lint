@@ -15,7 +15,9 @@ fn hidden_directories_are_skipped() {
 
 #[test]
 fn a_missing_path_is_reported() {
-    let discovery = rust_files(Path::new("no-such-directory"));
+    let nothing_excluded = Exclusions::new(Path::new("/"), &[]).unwrap();
+    let discovery = rust_files(Path::new("no-such-directory"), &nothing_excluded, GitIgnored::Skip);
     assert!(discovery.files.is_empty());
-    assert!(discovery.errors.concat().contains("no-such-directory"));
+    let paths: Vec<&Path> = discovery.errors.iter().map(|error| error.path.as_path()).collect();
+    assert_eq!(paths, [Path::new("no-such-directory")]);
 }

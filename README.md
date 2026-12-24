@@ -1,4 +1,4 @@
-# readable-rust
+# limpid-lint
 
 Okunaksız Rust kalıplarını bulan küçük bir komut satırı aracıdır. Kodu `syn` ile çözümler; her bulgu için dosyayı, satırı, kuralın adını ve kısa bir öneriyi yazar. Clippy'nin zaten yaptığı kontrolleri tekrarlamaz.
 
@@ -23,7 +23,7 @@ cargo install --path .
 Sonra bir projenin içinde çalıştırabilirsiniz. Yol verilmezse bulunulan klasör taranır:
 
 ```console
-$ readable-rust
+$ limpid-lint
 src/lib.rs:3:44: magic-index: tuple field `.2` has no name; destructure it or use a struct
 src/lib.rs:6:31: positional-bool: `draw` gets a bare true/false; pass an enum variant or a named constant instead
 src/lib.rs:7:35: long-method-chain: 8 method calls in one chain; name an intermediate result or extract a function
@@ -31,7 +31,7 @@ src/lib.rs:9:1: large-test-module: test module `tests` takes 82 lines here; move
 1 files checked, 4 findings, 0 errors
 ```
 
-Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır. `readable-rust --help` kuralları ve varsayılanları listeler.
+Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır. `limpid-lint --help` kuralları ve varsayılanları listeler.
 
 | Çıkış kodu | Anlamı |
 |---|---|
@@ -43,7 +43,7 @@ Bir dosya okunamazsa diğerleri yine kontrol edilir.
 
 ### Ayar dosyası
 
-Araç, çalıştırıldığı klasördeki `readable-rust.toml` dosyasını okur. Başka bir dosya `--config DOSYA` ile verilebilir. Yazılmayan kurallar varsayılan değerle çalışır, bilinmeyen adlar hata sayılır.
+Araç, çalıştırıldığı klasördeki `limpid-lint.toml` dosyasını okur. Başka bir dosya `--config DOSYA` ile verilebilir. Yazılmayan kurallar varsayılan değerle çalışır, bilinmeyen adlar hata sayılır.
 
 ```toml
 [rules.magic-index]
@@ -56,12 +56,12 @@ enabled = false
 ### Tek bir yeri susturma
 
 ```rust
-// readable-rust: allow(magic-index) alan sırası protokolde sabit
+// limpid-lint: allow(magic-index) alan sırası protokolde sabit
 fn parse_header(bytes: &[u8]) -> u8 {
     bytes[4]
 }
 
-draw(3, true); // readable-rust: allow(positional-bool)
+draw(3, true); // limpid-lint: allow(positional-bool)
 ```
 
 - Kendi satırında duran yorum, hemen altında başlayan öğeyi, ifadeyi, `match` kolunu veya alan değerini kapsar. Öğenin nitelikleri (`#[...]`) varsa yorum onların üstünde durmalıdır.

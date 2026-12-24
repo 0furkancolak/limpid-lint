@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_readable-rust");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_limpid-lint");
 
 const CLEAN: i32 = 0;
 const FINDINGS: i32 = 1;
@@ -66,7 +66,7 @@ fn reports_file_line_rule_and_suggestion() {
 fn the_default_config_file_and_an_explicit_one_are_used() {
     let directory = workspace("config");
     write(&directory, "a.rs", "fn a() { b.2; }\n");
-    write(&directory, "readable-rust.toml", "[rules.magic-index]\nenabled = false\n");
+    write(&directory, "limpid-lint.toml", "[rules.magic-index]\nenabled = false\n");
     write(&directory, "strict.toml", "[rules.magic-index]\nmax = 1\n");
 
     assert_eq!(run(&directory, &[]).status.code(), Some(CLEAN));
@@ -77,7 +77,7 @@ fn the_default_config_file_and_an_explicit_one_are_used() {
 fn a_broken_config_stops_the_run() {
     let directory = workspace("broken_config");
     write(&directory, "a.rs", "fn a() {}\n");
-    write(&directory, "readable-rust.toml", "[rules.magic-indx]\nmax = 1\n");
+    write(&directory, "limpid-lint.toml", "[rules.magic-indx]\nmax = 1\n");
 
     let output = run(&directory, &[]);
 
@@ -88,7 +88,7 @@ fn a_broken_config_stops_the_run() {
 #[test]
 fn a_silencing_comment_is_respected() {
     let directory = workspace("silence");
-    write(&directory, "a.rs", "// readable-rust: allow(magic-index)\nfn a() {\n    b.2;\n}\n");
+    write(&directory, "a.rs", "// limpid-lint: allow(magic-index)\nfn a() {\n    b.2;\n}\n");
     assert_eq!(run(&directory, &[]).status.code(), Some(CLEAN));
 }
 

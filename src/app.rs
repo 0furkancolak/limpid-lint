@@ -104,7 +104,7 @@ fn print_findings(output: &mut impl Write, path: &Path, findings: &[Finding]) ->
     Ok(())
 }
 
-/// `readable-rust | head` closes our output early; that is not a failure.
+/// `limpid-lint | head` closes our output early; that is not a failure.
 fn ignore_closed_pipe(result: io::Result<()>) -> Result<(), String> {
     match result {
         Err(error) if error.kind() != ErrorKind::BrokenPipe => {
@@ -121,13 +121,13 @@ pub fn print_help() -> Result<Outcome, String> {
 
 fn write_help(output: &mut impl Write) -> io::Result<()> {
     writeln!(output, "Finds hard-to-read Rust patterns that Clippy does not report.\n")?;
-    writeln!(output, "Usage: readable-rust [--config FILE] [PATH]...\n")?;
+    writeln!(output, "Usage: limpid-lint [--config FILE] [PATH]...\n")?;
     writeln!(output, "PATH is a file or a directory, the current directory by default.")?;
     writeln!(output, "Without --config, {} is read if it exists.\n", config::DEFAULT_FILE)?;
     writeln!(output, "Rules and their default `max`:")?;
     for rule in Rule::ALL {
         writeln!(output, "  {rule:<20}{:>3}  {}", rule.default_max(), rule.limit_meaning())?;
     }
-    writeln!(output, "\nTo silence a rule: // readable-rust: allow(rule-name)")?;
+    writeln!(output, "\nTo silence a rule: // limpid-lint: allow(rule-name)")?;
     writeln!(output, "Exit code: 0 clean, 1 findings, 2 something could not be checked")
 }

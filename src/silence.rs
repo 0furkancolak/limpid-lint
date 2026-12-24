@@ -1,4 +1,4 @@
-//! `// readable-rust: allow(rule-name)` comments.
+//! `// limpid-lint: allow(rule-name)` comments.
 //!
 //! A comment on its own line covers the item, statement or expression that starts right after it.
 //! A comment behind code covers that line only.
@@ -18,7 +18,7 @@ use crate::source::ParsedSource;
 #[cfg(test)]
 mod tests;
 
-const MARKER: &str = "readable-rust:";
+const MARKER: &str = "limpid-lint:";
 
 /// The rules named in one comment and the lines they are silenced on.
 struct Silence {

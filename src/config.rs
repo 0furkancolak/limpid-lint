@@ -1,4 +1,4 @@
-//! Reads `readable-rust.toml`: which rules run and with which threshold.
+//! Reads `limpid-lint.toml`: which rules run and with which threshold.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -11,7 +11,7 @@ use crate::source;
 #[cfg(test)]
 mod tests;
 
-pub const DEFAULT_FILE: &str = "readable-rust.toml";
+pub const DEFAULT_FILE: &str = "limpid-lint.toml";
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

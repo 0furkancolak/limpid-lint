@@ -1,0 +1,39 @@
+use super::*;
+
+fn parse_all(arguments: &[&str]) -> Result<Command, String> {
+    parse(arguments.iter().map(OsString::from))
+}
+
+fn check(config: Option<&str>, paths: &[&str]) -> Command {
+    let paths = paths.iter().map(PathBuf::from).collect();
+    Command::Check(CheckOptions { config: config.map(PathBuf::from), paths })
+}
+
+#[test]
+fn checks_the_current_directory_by_default() {
+    assert_eq!(parse_all(&[]), Ok(check(None, &["."])));
+}
+
+#[test]
+fn reads_config_and_paths() {
+    assert_eq!(
+        parse_all(&["src", "--config", "a.toml", "tests"]),
+        Ok(check(Some("a.toml"), &["src", "tests"]))
+    );
+}
+
+#[test]
+fn treats_everything_after_a_double_dash_as_a_path() {
+    assert_eq!(parse_all(&["--", "--help"]), Ok(check(None, &["--help"])));
+}
+
+#[test]
+fn recognises_help() {
+    assert_eq!(parse_all(&["src", "--help"]), Ok(Command::Help));
+}
+
+#[test]
+fn rejects_unknown_options_and_a_missing_config_path() {
+    assert!(parse_all(&["--fix"]).unwrap_err().contains("--fix"));
+    assert!(parse_all(&["--config"]).unwrap_err().contains("--config"));
+}

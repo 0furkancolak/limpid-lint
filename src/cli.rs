@@ -1,0 +1,47 @@
+//! Turns command-line arguments into a [`Command`].
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Help,
+    Check(CheckOptions),
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct CheckOptions {
+    /// `None` means "use the default file if it exists".
+    pub config: Option<PathBuf>,
+    pub paths: Vec<PathBuf>,
+}
+
+pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, String> {
+    let mut options = CheckOptions::default();
+
+    while let Some(argument) = arguments.next() {
+        match argument.to_str() {
+            Some("-h" | "--help") => return Ok(Command::Help),
+            Some("--config") => options.config = Some(config_path(arguments.next())?),
+            Some("--") => {
+                options.paths.extend(arguments.by_ref().map(PathBuf::from));
+            }
+            Some(flag) if flag.starts_with('-') => {
+                return Err(format!("unknown option `{flag}`, see --help"));
+            }
+            _ => options.paths.push(PathBuf::from(argument)),
+        }
+    }
+
+    if options.paths.is_empty() {
+        options.paths.push(PathBuf::from("."));
+    }
+    Ok(Command::Check(options))
+}
+
+fn config_path(value: Option<OsString>) -> Result<PathBuf, String> {
+    value.map(PathBuf::from).ok_or_else(|| "--config needs a file path".to_owned())
+}

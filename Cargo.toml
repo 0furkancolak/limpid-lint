@@ -1,0 +1,12 @@
+[package]
+name = "readable-rust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Finds hard-to-read Rust patterns that Clippy does not report"
+
+[dependencies]
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+serde = { version = "1.0.230", features = ["derive"] }
+syn = { version = "3.0.10", features = ["full", "visit", "extra-traits"] }
+toml = "1.2.3"

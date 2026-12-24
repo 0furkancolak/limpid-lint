@@ -1,4 +1,4 @@
-# readable-rust
+# limpid-lint
 
 Okunaksız Rust kalıplarını bulur.
 

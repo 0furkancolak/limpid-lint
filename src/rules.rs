@@ -9,7 +9,7 @@ use long_chain::CountedLinks;
 
 mod large_test_module;
 mod long_chain;
-mod macro_arguments;
+pub mod macro_arguments;
 mod magic_index;
 mod positional_bool;
 #[cfg(test)]

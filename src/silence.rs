@@ -9,10 +9,10 @@ use std::ops::RangeInclusive;
 use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Arm, Expr, FieldValue, ImplItem, Item, Stmt, TraitItem};
+use syn::{Arm, Expr, FieldValue, ImplItem, Item, Macro, Stmt, TraitItem};
 
 use crate::finding::Finding;
-use crate::rules::Rule;
+use crate::rules::{Rule, macro_arguments};
 use crate::source::ParsedSource;
 
 #[cfg(test)]
@@ -67,33 +67,104 @@ struct MarkedComment<'text> {
 /// Searching only there keeps string literals from being mistaken for comments.
 fn marked_comments<'text>(source: &ParsedSource<'text>) -> Vec<MarkedComment<'text>> {
     let mut comments = Vec::new();
-    let mut code_end = 0;
-    let mut code_end_line = 0;
+    let mut code_end = CodeEnd { offset: 0, line: 1, has_code: false };
 
     for span in token_spans(&source.tokens) {
         let range = span.byte_range();
-        let gap = source.text.get(code_end..range.start).unwrap_or_default();
-        let first_line = code_end_line.max(1);
-        for (line, text) in (first_line..).zip(gap.lines()) {
-            let next_code = (line != code_end_line).then(|| span.start());
-            comments.extend(marked_comment(line, text, next_code));
-        }
-        if range.end > code_end {
-            code_end = range.end;
-            code_end_line = span.end().line;
+        let gap = source.text.get(code_end.offset..range.start).unwrap_or_default();
+        comments.extend(marked_comments_in_gap(gap, &code_end, Some(span.start())));
+        if range.end > code_end.offset {
+            code_end = CodeEnd { offset: range.end, line: span.end().line, has_code: true };
         }
     }
 
-    // Behind the last token there is no code left to cover, except on that token's own line.
-    let last_line = source.text.get(code_end..).and_then(|rest| rest.lines().next());
-    comments.extend(last_line.and_then(|text| marked_comment(code_end_line, text, None)));
+    let rest = source.text.get(code_end.offset..).unwrap_or_default();
+    comments.extend(marked_comments_in_gap(rest, &code_end, None));
     comments
 }
 
-fn marked_comment(line: usize, text: &str, next_code: Option<LineColumn>) -> Option<MarkedComment<'_>> {
-    let comment = text.trim_start().strip_prefix("//")?;
-    let instruction = comment.trim_start().strip_prefix(MARKER)?;
-    Some(MarkedComment { line, instruction, next_code })
+/// Where the last token before a gap ends.
+struct CodeEnd {
+    offset: usize,
+    line: usize,
+    /// False before the first token of the file.
+    has_code: bool,
+}
+
+fn marked_comments_in_gap<'text>(
+    gap: &'text str,
+    code_end: &CodeEnd,
+    next_code: Option<LineColumn>,
+) -> Vec<MarkedComment<'text>> {
+    let mut comments = Vec::new();
+    for comment in line_comments(gap) {
+        let Some(instruction) = comment.text.trim_start().strip_prefix(MARKER) else {
+            continue;
+        };
+        let is_behind_code = code_end.has_code && comment.line_in_gap == 0;
+        comments.push(MarkedComment {
+            line: code_end.line + comment.line_in_gap,
+            instruction,
+            next_code: next_code.filter(|_| !is_behind_code),
+        });
+    }
+    comments
+}
+
+struct LineComment<'text> {
+    /// Counted from zero.
+    line_in_gap: usize,
+    /// Without the leading `//`.
+    text: &'text str,
+}
+
+/// The `//` comments between two tokens. Whatever stands inside `/* ... */` is skipped.
+fn line_comments(gap: &str) -> Vec<LineComment<'_>> {
+    let mut comments = Vec::new();
+    let mut line_in_gap = 0;
+    let mut rest = gap;
+    while let Some(start) = rest.find('/') {
+        let (space, comment) = rest.split_at(start);
+        line_in_gap += count_line_breaks(space);
+
+        let length = if comment.starts_with("/*") {
+            block_comment_length(comment)
+        } else {
+            let line = comment.lines().next().unwrap_or_default();
+            comments.push(LineComment { line_in_gap, text: line.trim_start_matches('/') });
+            line.len()
+        };
+        let (skipped, remaining) = comment.split_at(length);
+        line_in_gap += count_line_breaks(skipped);
+        rest = remaining;
+    }
+    comments
+}
+
+/// Block comments can contain other block comments.
+fn block_comment_length(text: &str) -> usize {
+    const DELIMITER_LENGTH: usize = "/*".len();
+    let mut open_comments = 0;
+    let mut position = 0;
+    while let Some(rest) = text.get(position..).filter(|rest| !rest.is_empty()) {
+        if rest.starts_with("/*") {
+            open_comments += 1;
+            position += DELIMITER_LENGTH;
+        } else if rest.starts_with("*/") {
+            open_comments -= 1;
+            position += DELIMITER_LENGTH;
+        } else {
+            position += rest.chars().next().map_or(0, char::len_utf8);
+        }
+        if open_comments == 0 {
+            return position;
+        }
+    }
+    text.len()
+}
+
+fn count_line_breaks(text: &str) -> usize {
+    text.matches('\n').count()
 }
 
 /// Spans in source order; a bracketed group contributes its two brackets.
@@ -191,5 +262,9 @@ impl<'ast> Visit<'ast> for NodeEnds {
     fn visit_expr(&mut self, node: &'ast Expr) {
         self.consider(node);
         visit::visit_expr(self, node);
+    }
+
+    fn visit_macro(&mut self, node: &'ast Macro) {
+        macro_arguments::visit(self, node);
     }
 }

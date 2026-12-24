@@ -111,6 +111,56 @@ fn a() {
 }
 
 #[test]
+fn a_comment_above_covers_a_whole_macro_argument() {
+    let text = "fn a() { vec![
+    // limpid-lint: allow(positional-bool)
+    draw(
+        3,
+        true,
+    ),
+    draw(3, true),
+]; }";
+    assert_eq!(remaining_lines(text), [7]);
+}
+
+#[test]
+fn text_in_block_comments_is_not_an_instruction() {
+    let text = "fn a() {
+    /* outer /* inner */ ğ
+    // limpid-lint: allow(positional-bool)
+    // limpid-lint: allow(nonsense)
+    */
+    draw(3, true);
+}";
+    assert_eq!(remaining_lines(text), [6]);
+}
+
+#[test]
+fn a_comment_next_to_a_block_comment_still_works() {
+    let behind = "fn a() {\ndraw(true); /* a */ // limpid-lint: allow(positional-bool)\ndraw(true); }";
+    assert_eq!(remaining_lines(behind), [3]);
+
+    let above = "fn a() { /* a\n*/ // limpid-lint: allow(positional-bool)\ndraw(true); }";
+    assert!(remaining_lines(above).is_empty());
+}
+
+#[test]
+fn unknown_rules_are_errors_wherever_the_comment_stands() {
+    let mistake = "// limpid-lint: allow(nonsense)";
+    let cases = [
+        (format!("fn a() {{}}\n\n{mistake}\n"), "line 3:"),
+        (format!("fn a() {{}} /* a */ {mistake}"), "line 1:"),
+        (format!("fn a() {{}} /* a\n*/ {mistake}"), "line 2:"),
+        (mistake.to_owned(), "line 1:"),
+        (format!("\n{mistake}"), "line 2:"),
+    ];
+    for (text, line) in cases {
+        let error = collect_error(&text);
+        assert!(error.starts_with(line), "{error} for: {text}");
+    }
+}
+
+#[test]
 fn mistakes_in_a_comment_are_errors() {
     let unknown = collect_error("\n// limpid-lint: allow(positional-bol)\nfn a() {}");
     assert!(unknown.starts_with("line 2:") && unknown.contains("positional-bol"), "{unknown}");

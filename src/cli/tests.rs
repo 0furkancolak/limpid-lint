@@ -23,6 +23,19 @@ fn reads_config_and_paths() {
 }
 
 #[test]
+fn reads_config_written_with_an_equals_sign() {
+    assert_eq!(parse_all(&["--config=a.toml", "src"]), Ok(check(Some("a.toml"), &["src"])));
+    assert_eq!(parse_all(&["--config=a=b.toml"]), Ok(check(Some("a=b.toml"), &["."])));
+}
+
+#[test]
+fn rejects_an_empty_config_path_and_similar_options() {
+    assert!(parse_all(&["--config="]).unwrap_err().contains("--config needs"));
+    assert!(parse_all(&["--config", ""]).unwrap_err().contains("--config needs"));
+    assert!(parse_all(&["--configs=a.toml"]).unwrap_err().contains("unknown option"));
+}
+
+#[test]
 fn treats_everything_after_a_double_dash_as_a_path() {
     assert_eq!(parse_all(&["--", "--help"]), Ok(check(None, &["--help"])));
 }

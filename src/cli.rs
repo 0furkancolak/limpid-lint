@@ -31,8 +31,10 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
             Some("--") => {
                 options.paths.extend(arguments.by_ref().map(PathBuf::from));
             }
-            Some(flag) if flag.starts_with('-') => {
-                return Err(format!("unknown option `{flag}`, see --help"));
+            Some(option) if option.starts_with('-') => {
+                let value = option.strip_prefix("--config=");
+                let value = value.ok_or_else(|| format!("unknown option `{option}`, see --help"))?;
+                options.config = Some(config_path(Some(value.into()))?);
             }
             _ => options.paths.push(PathBuf::from(argument)),
         }
@@ -45,5 +47,6 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
 }
 
 fn config_path(value: Option<OsString>) -> Result<PathBuf, String> {
-    value.map(PathBuf::from).ok_or_else(|| "--config needs a file path".to_owned())
+    let path = value.filter(|path| !path.is_empty()).map(PathBuf::from);
+    path.ok_or_else(|| "--config needs a file path".to_owned())
 }

@@ -31,7 +31,7 @@ src/lib.rs:9:1: large-test-module: test module `tests` takes 82 lines here; move
 1 files checked, 4 findings, 0 errors
 ```
 
-Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır. `limpid-lint --help` kuralları ve varsayılanları listeler.
+Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır. `limpid-lint --help` kuralları ve varsayılanları listeler, `limpid-lint --version` sürümü yazar.
 
 | Çıkış kodu | Anlamı |
 |---|---|
@@ -43,15 +43,22 @@ Bir dosya okunamazsa diğerleri yine kontrol edilir.
 
 ### Ayar dosyası
 
-Araç, çalıştırıldığı klasördeki `limpid-lint.toml` dosyasını okur. Başka bir dosya `--config DOSYA` ile verilebilir. Yazılmayan kurallar varsayılan değerle çalışır, bilinmeyen adlar hata sayılır.
+Araç, taranan her yol için o klasördeki `limpid-lint.toml` dosyasını, yoksa üst klasörlerdeki en yakın olanı kullanır. Böylece `limpid-lint /baska/proje` o projenin kendi ayarıyla çalışır. Kullanılan dosya standart hataya `settings: ...` satırıyla yazılır. `--config DOSYA` verilirse bütün yollar için yalnızca o dosya geçerlidir. Taranan klasörün altındaki alt projelerin ayar dosyaları okunmaz. Yazılmayan kurallar varsayılan değerle çalışır, bilinmeyen adlar hata sayılır.
 
 ```toml
 [rules.magic-index]
 max = 1
+include-tests = true
 
 [rules.long-method-chain]
 enabled = false
 ```
+
+`include-tests` bir kuralın test kodunda da çalışıp çalışmayacağını belirler. Varsayılan değer `magic-index` için `false`, diğer kurallar için `true` olur, çünkü testler küçük ve bilinen verilere sık sık `lines[1]` gibi erişir. `large-test-module` için `false` yazmak kuralı kapatmakla aynıdır. Test kodu sayılanlar:
+
+- `#[cfg(test)]` veya `#[cfg(all(test, ...))]` taşıyan modüller ve işlevler, `#![cfg(test)]` ile başlayan dosyalar
+- `#[test]` ve `#[tokio::test]` gibi `test` ile biten nitelikleri taşıyan işlevler
+- Paketin içindeki `tests` klasörlerinde duran dosyalar ve adı `tests.rs` veya `test.rs` olan dosyalar
 
 ### Tek bir yeri susturma
 
@@ -93,7 +100,7 @@ Karşılaştırma Clippy 0.1.97 ile yapıldı: lint listesi ve açıklamaları o
 2. `source` dosyayı okur ve `syn` ile sözdizimi ağacına çevirir. 1 MiB'den büyük veya UTF-8 olmayan dosyalar hata üretir. `nesting` aşırı iç içe kodu ayrıştırmadan önce reddeder, çünkü `syn` böyle bir dosyada yığını taşırıp programı çökertirdi.
 3. `rules` altındaki her kural ağacı kendi modülünde gezer. `println!` gibi makroların içi, virgülle ayrılmış ifadelerden oluşuyorsa kontrol edilir.
 4. `silence` yorumları bulur. Yorumlar ağaçta yer almadığı için iki token arasındaki metinde aranır; metin sabitlerinin içi yorum sanılmaz.
-5. `app` bulguları satır sırasıyla yazar ve çıkış kodunu belirler.
+5. `test_code` test kodunun yerini bulur, `app` kapsam dışı ve susturulmuş bulguları eleyip kalanları satır sırasıyla yazar ve çıkış kodunu belirler.
 
 Yanlış uyarıları azaltmak için bazı kullanımlar bilerek bildirilmez:
 
@@ -109,6 +116,8 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `positional-bool` tek argümanlı `parse(true)` metodunu ve `Window::new(true)` çağrısını bildirmez.
 - `magic-index` `.get(4)` ve `.nth(4)` çağrılarına bakmaz. `max` en az 0 olduğu için `.0` ve `[0]` hiçbir ayarla bildirilemez.
 - `macro_rules!` tanımlarının ve kendi söz dizimi olan makroların içi kontrol edilmez; bu makroların içindeki susturma yorumu yalnızca alttaki ilk satırı kapsar. `matches!` içinde yalnızca ilk argümana bakılır.
+- `long-method-chain`, `Command::new(..).arg(..)` ve `X::builder()...build()` gibi kurucu zincirlerini de sayar. Bunları tür bilgisi olmadan güvenilir ayırt etmek mümkün değildir: `Command::new(..)` ile `Regex::new(..)` aynı görünür, `builder` ve `build` adları da yalnızca bir alışkanlıktır. Böyle bir zinciri yorumla susturabilir veya eşiği yükseltebilirsiniz.
+- Test dosyaları ada göre tanınır. `#[cfg(test)] mod checks;` ile bağlanan `checks.rs` gibi bir dosya ve `#[rstest]` gibi başka nitelikler test kodu sayılmaz.
 - `large-test-module` yalnızca `#[cfg(test)]` ve `#[cfg(all(test, ...))]` modüllerini tanır.
 - Tek başına geçerli Rust dosyası olmayan `include!` parçaları, başında `---` bölümü olan cargo-script dosyaları ve yalnızca 2015 sürümünde geçerli sözdizimi ayrıştırılamaz. Bu dosyalar hata olarak yazılır ve çıkış kodu 2 olur.
 - İç içelik sınırı token sayısından tahmin edilir: tek bir ifade 5.000 token'ı aşarsa, örneğin binlerce halkalı tek bir zincirse, dosya reddedilir. Uzun `match` blokları ve listeler etkilenmez.

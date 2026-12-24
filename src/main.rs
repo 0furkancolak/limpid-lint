@@ -25,7 +25,7 @@ fn main() -> ExitCode {
     match result {
         Ok(outcome) => outcome.exit_code(),
         Err(message) => {
-            eprintln!("error: {message}");
+            app::print_status(format_args!("error: {message}"));
             app::Outcome::Failed.exit_code()
         }
     }

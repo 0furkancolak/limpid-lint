@@ -263,3 +263,36 @@ fn version_names_the_program() {
     assert_eq!(output.status.code(), Some(CLEAN));
     assert_eq!(stdout(&output), concat!("limpid-lint ", env!("CARGO_PKG_VERSION"), "\n"));
 }
+
+/// Runs with a stderr that cannot be written to and checks that the exit codes stay as documented.
+fn assert_exit_codes_without_stderr(name: &str, stderr: impl Fn() -> Stdio) {
+    let directory = workspace(name);
+    write(&directory, "limpid-lint.toml", "");
+    write(&directory, "found.rs", "fn a() { b.2; }\n");
+    write(&directory, "clean.rs", "fn a() {}\n");
+    write(&directory, "broken.rs", "fn a( {\n");
+
+    let cases = [("clean.rs", CLEAN), ("found.rs", FINDINGS), ("broken.rs", FAILED), ("--fix", FAILED)];
+    for (argument, expected) in cases {
+        let mut command = Command::new(PROGRAM);
+        command.current_dir(&directory).arg(argument).stdout(Stdio::null()).stderr(stderr());
+        assert_eq!(command.status().unwrap().code(), Some(expected), "for {argument}");
+    }
+}
+
+#[test]
+fn a_closed_stderr_does_not_change_the_exit_code() {
+    assert_exit_codes_without_stderr("closed_stderr", || {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        writer.into()
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_stderr_does_not_change_the_exit_code() {
+    assert_exit_codes_without_stderr("full_stderr", || {
+        fs::File::options().write(true).open("/dev/full").unwrap().into()
+    });
+}

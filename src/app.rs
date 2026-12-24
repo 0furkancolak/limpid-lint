@@ -1,6 +1,7 @@
 //! Runs the checks and prints the report.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -81,9 +82,13 @@ fn check(options: &CheckOptions) -> Result<Outcome, String> {
     ignore_closed_pipe(output.flush())?;
 
     for error in &errors {
-        eprintln!("error: {error}");
+        print_status(format_args!("error: {error}"));
     }
-    eprintln!("{} files checked, {finding_count} findings, {} errors", checked_files.len(), errors.len());
+    print_status(format_args!(
+        "{} files checked, {finding_count} findings, {} errors",
+        checked_files.len(),
+        errors.len()
+    ));
     Ok(outcome(finding_count, errors.len()))
 }
 
@@ -96,7 +101,7 @@ fn load_targets(options: &CheckOptions) -> Result<Vec<Target>, String> {
         if let Some(file) = config_file
             && announced.insert(file.clone())
         {
-            eprintln!("settings: {}", file.display());
+            print_status(format_args!("settings: {}", file.display()));
         }
         targets.push(Target { config, discovery: discover::rust_files(path) });
     }
@@ -150,6 +155,12 @@ fn ignore_closed_pipe(result: io::Result<()>) -> Result<(), String> {
         }
         _ => Ok(()),
     }
+}
+
+/// Writes a line to stderr. `eprintln!` would panic when stderr is closed or full; the exit code
+/// still tells the result, so a lost status line is not worth stopping for.
+pub fn print_status(line: fmt::Arguments<'_>) {
+    let _ = writeln!(io::stderr(), "{line}");
 }
 
 pub fn print_help() -> Result<Outcome, String> {

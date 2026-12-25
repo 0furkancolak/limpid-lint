@@ -1,4 +1,4 @@
-//! The `exclude` patterns of a settings file. They are written like lines of a `.gitignore`.
+//! Path patterns from a settings file, written like the lines of a `.gitignore`.
 
 use std::path::Path;
 
@@ -6,18 +6,18 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 const IS_DIRECTORY: bool = false;
 
-pub struct Exclusions(Gitignore);
+pub struct PathPatterns(Gitignore);
 
-impl Exclusions {
+impl PathPatterns {
     /// `root` is the directory that patterns such as `/src/generated/` start from.
     pub fn new(root: &Path, patterns: &[String]) -> Result<Self, String> {
         let mut builder = GitignoreBuilder::new(root);
         for pattern in patterns {
             builder
                 .add_line(None, pattern)
-                .map_err(|error| format!("invalid exclude pattern `{pattern}`: {error}"))?;
+                .map_err(|error| format!("invalid path pattern `{pattern}`: {error}"))?;
         }
-        builder.build().map(Self).map_err(|error| format!("invalid exclude patterns: {error}"))
+        builder.build().map(Self).map_err(|error| format!("invalid path patterns: {error}"))
     }
 
     pub fn contain_file(&self, absolute_path: &Path) -> bool {

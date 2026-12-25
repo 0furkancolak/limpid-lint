@@ -15,7 +15,7 @@ fn json_lists_findings_and_errors() {
     assert_eq!(output.status.code(), Some(FAILED));
     let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let message = "tuple field `.2` has no name; destructure it or use a struct";
-    let finding = json!({"file": "a.rs", "line": 2, "column": 7, "rule": "magic-index", "message": message});
+    let finding = json!({"file": "a.rs", "line": 2, "column": 7, "rule": "magic-index", "level": "error", "message": message});
     assert_eq!(report["findings"], json!([finding]));
     assert_eq!(report["errors"][0]["file"], "broken.rs");
     assert_eq!(report["files_checked"], 2);

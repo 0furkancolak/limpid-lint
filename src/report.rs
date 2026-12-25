@@ -5,10 +5,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::config::Level;
 use crate::finding::Finding;
 
 #[cfg(test)]
 mod tests;
+
+/// Generated files can have very long lines, and one line can have many findings.
+const MAX_CODE_LENGTH: usize = 400;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Format {
@@ -38,9 +42,25 @@ impl Format {
 
 #[derive(Debug, Default)]
 pub struct Report {
-    pub findings: Vec<(PathBuf, Finding)>,
+    pub findings: Vec<ReportedFinding>,
     pub errors: Vec<FileError>,
     pub files_checked: usize,
+}
+
+/// A finding together with everything that is needed to show it.
+#[derive(Debug)]
+pub struct ReportedFinding {
+    pub path: PathBuf,
+    pub finding: Finding,
+    pub level: Level,
+    /// The line of source code where the finding starts.
+    pub code: String,
+}
+
+impl ReportedFinding {
+    pub fn new(path: PathBuf, finding: Finding, level: Level, line: &str) -> Self {
+        Self { path, finding, level, code: line.chars().take(MAX_CODE_LENGTH).collect() }
+    }
 }
 
 /// A file or directory that could not be checked.
@@ -60,10 +80,12 @@ impl Report {
     }
 
     fn write_text(&self, output: &mut impl Write) -> io::Result<()> {
-        for (path, finding) in &self.findings {
+        for ReportedFinding { path, finding, level, .. } in &self.findings {
             let line = finding.start.line;
             let column = finding.display_column();
-            writeln!(output, "{}:{line}:{column}: {}: {}", path.display(), finding.rule, finding.message)?;
+            let level = if *level == Level::Warn { "warning: " } else { "" };
+            let rule = finding.rule;
+            writeln!(output, "{}:{line}:{column}: {level}{rule}: {}", path.display(), finding.message)?;
         }
         Ok(())
     }
@@ -80,13 +102,15 @@ impl Report {
 
     /// <https://docs.github.com/actions/reference/workflow-commands-for-github-actions>
     fn write_github(&self, output: &mut impl Write) -> io::Result<()> {
-        for (path, finding) in &self.findings {
+        for ReportedFinding { path, finding, level, .. } in &self.findings {
+            // `error` is reserved for files that could not be checked.
+            let command = if *level == Level::Warn { "notice" } else { "warning" };
             let file = escape_property(path);
             let line = finding.start.line;
             let column = finding.display_column();
             let message = escape_message(&finding.message);
             let title = format!("limpid-lint {}", finding.rule);
-            writeln!(output, "::warning file={file},line={line},col={column},title={title}::{message}")?;
+            writeln!(output, "::{command} file={file},line={line},col={column},title={title}::{message}")?;
         }
         for error in &self.errors {
             let file = escape_property(&error.path);
@@ -118,16 +142,19 @@ struct JsonFinding<'report> {
     line: usize,
     column: usize,
     rule: &'static str,
+    level: Level,
     message: &'report str,
 }
 
 impl<'report> JsonFinding<'report> {
-    fn new((path, finding): &'report (PathBuf, Finding)) -> Self {
+    fn new(reported: &'report ReportedFinding) -> Self {
+        let ReportedFinding { path, finding, level, .. } = reported;
         Self {
             file: path.to_string_lossy().into_owned(),
             line: finding.start.line,
             column: finding.display_column(),
             rule: finding.rule.name(),
+            level: *level,
             message: &finding.message,
         }
     }

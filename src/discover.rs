@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
 
-use crate::exclusions::Exclusions;
 use crate::git::GitIndex;
+use crate::path_patterns::PathPatterns;
 use crate::report::FileError;
 
 #[cfg(test)]
@@ -33,7 +33,7 @@ pub enum GitIgnored {
     Check,
 }
 
-pub fn rust_files(path: &Path, exclusions: &Exclusions, git_ignored: GitIgnored) -> Discovery {
+pub fn rust_files(path: &Path, exclusions: &PathPatterns, git_ignored: GitIgnored) -> Discovery {
     let mut discovery = Discovery::default();
     match path.canonicalize() {
         Ok(absolute) if absolute.is_dir() => discovery.add_directory(path, &absolute, git_ignored),
@@ -48,7 +48,7 @@ pub fn rust_files(path: &Path, exclusions: &Exclusions, git_ignored: GitIgnored)
 /// The staged Rust files below `path`.
 pub fn changed_rust_files(
     path: &Path,
-    exclusions: &Exclusions,
+    exclusions: &PathPatterns,
     index: &GitIndex,
 ) -> Result<Discovery, String> {
     let mut discovery = Discovery::default();

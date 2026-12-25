@@ -1,14 +1,17 @@
 //! Command-line checker for hard-to-read Rust patterns that Clippy does not report.
 
 mod app;
+mod checker;
 mod cli;
+mod comments;
 mod config;
 mod discover;
-mod exclusions;
 mod explain;
 mod finding;
 mod git;
 mod nesting;
+mod path_patterns;
+mod project;
 mod reader;
 mod report;
 mod rules;

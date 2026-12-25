@@ -8,12 +8,13 @@ use crate::rules::Rule;
 pub struct Finding {
     pub rule: Rule,
     pub start: LineColumn,
+    pub end: LineColumn,
     pub message: String,
 }
 
 impl Finding {
     pub fn new(rule: Rule, span: Span, message: String) -> Self {
-        Self { rule, start: span.start(), message }
+        Self { rule, start: span.start(), end: span.end(), message }
     }
 
     /// Editors count columns from one, `proc_macro2` counts them from zero.

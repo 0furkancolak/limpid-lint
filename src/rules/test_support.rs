@@ -10,7 +10,7 @@ pub fn reported_lines(rule: Rule, text: &str) -> Vec<usize> {
 pub fn reported_lines_with_max(rule: Rule, text: &str, max: usize) -> Vec<usize> {
     let parsed = source::parse(text).unwrap();
     let options = RuleOptions { max, allowed_starts: Vec::new() };
-    rule.check(&parsed.ast, &options).iter().map(|finding| finding.start.line).collect()
+    rule.check(&parsed, &options).iter().map(|finding| finding.start.line).collect()
 }
 
 /// Wraps each statement in a function, one statement per line, starting at line 1.

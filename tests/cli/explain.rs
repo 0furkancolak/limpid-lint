@@ -2,13 +2,19 @@
 
 use crate::workspace::{CLEAN, FAILED, FINDINGS, run, stderr, stdout, workspace, write};
 
-const RULES: [&str; 6] = [
+const RULES: [&str; 12] = [
     "positional-bool",
     "magic-index",
     "large-test-module",
     "long-method-chain",
     "long-closure-chain",
     "unused-allow",
+    "long-match-arm",
+    "long-condition",
+    "negated-name",
+    "short-name",
+    "large-tuple-return",
+    "commented-out-code",
 ];
 
 #[test]

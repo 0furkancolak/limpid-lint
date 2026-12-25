@@ -7,7 +7,7 @@ fn remaining_lines(text: &str) -> Vec<usize> {
     let parsed = source::parse(text).unwrap();
     let silences = Silences::collect(&parsed).unwrap();
     let options = RuleOptions { max: Rule::PositionalBool.default_max(), allowed_starts: Vec::new() };
-    let findings = Rule::PositionalBool.check(&parsed.ast, &options);
+    let findings = Rule::PositionalBool.check(&parsed, &options);
     findings.iter().filter(|finding| !silences.covers(finding)).map(|finding| finding.start.line).collect()
 }
 

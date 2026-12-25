@@ -11,6 +11,17 @@ Okunaksız Rust kalıplarını bulan küçük bir komut satırı aracıdır. Kod
 | `long-closure-chain` | Closure alan çağrıların uzun zincirleri | Zincirde closure alan çağrı | 3 |
 | `unused-allow` | Hiçbir bulguyu susturmayan susturma yorumları | Bir yorumda izin verilen etkisiz kural adı | 0 |
 
+Aşağıdaki kurallar yalnızca ayar dosyasında adı geçince çalışır (`[rules.long-condition]` satırı yeterlidir). Araca sonradan eklendikleri için varsayılan olarak kapalıdırlar; böylece bir güncelleme, geçen bir projeyi birden durdurmaz. `limpid-lint init` ile oluşturulan ayar dosyasında hepsi açıktır.
+
+| Kural | Neyi bulur | `max` neyi sayar | Varsayılan |
+|---|---|---|---|
+| `long-match-arm` | Uzun `match` kolları | Koldaki satır | 20 |
+| `long-condition` | Çok parçalı koşullar | Bir koşuldaki `&&` ve `\|\|` | 3 |
+| `negated-name` | `is_not_ready`, `no_cache` gibi olumsuz adlı `bool` değerleri | Addaki olumsuz kelime | 0 |
+| `short-name` | Uzun süre kullanılan tek harfli adlar | Adın tanımından son kullanımına kadar geçen satır | 15 |
+| `large-tuple-return` | `-> (u32, u32, u32, u32)` gibi adsız büyük demet döndüren işlevler | Demetteki değer | 3 |
+| `commented-out-code` | Yorum satırına alınmış kod | Bir yorumdaki kod satırı | 0 |
+
 Sayı `max` değerini aşınca bulgu yazılır.
 
 ## Çalıştırma
@@ -32,21 +43,49 @@ src/lib.rs:9:1: large-test-module: test module `tests` takes 82 lines here; move
 1 files checked, 4 findings, 0 errors
 ```
 
-Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır. `limpid-lint --help` seçenekleri ve kuralları listeler. `limpid-lint --explain magic-index` bir kuralın nedenini, örneğini ve ayarlarını gösterir.
+Yukarıdaki kısa biçim, çıktı bir dosyaya veya başka bir programa gidince kullanılır. Terminalde kod satırı ve işaret de gösterilir:
+
+```console
+error[magic-index]: tuple field `.2` has no name; destructure it or use a struct
+ --> src/lib.rs:3:48
+  |
+3 | pub fn city(row: (u32, u32, u32)) -> u32 { row.2 }
+  |                                                ^
+```
+
+Bulgular standart çıktıya, özet ve hatalar standart hataya yazılır.
+
+| Seçenek | Ne yapar |
+|---|---|
+| `--config DOSYA` | En yakın `limpid-lint.toml` yerine bu dosyayı kullanır |
+| `--changed` | Yalnızca stage'deki dosyaları kontrol eder |
+| `--since REF` | Yalnızca dalın değiştirdiği dosyaları kontrol eder |
+| `--format BİÇİM` | Çıktı biçimini seçer |
+| `--baseline DOSYA`, `--write-baseline DOSYA` | Eski bulguları kabul eder, yalnızca yenileri bildirir |
+| `--stats` | Bulguları tek tek yazmak yerine kurala ve dosyaya göre sayar (en çok bulgusu olan 20 dosya) |
+| `--diff`, `--fix` | Etkisiz susturma yorumlarını gösterir veya siler |
+| `--watch` | Dosyalar değiştikçe yeniden kontrol eder, Ctrl+C ile durur |
+| `--explain KURAL` | Kuralın nedenini, örneğini ve ayarlarını gösterir |
+| `--completions KABUK` | bash, zsh veya fish için tamamlama betiği yazar |
+| `--help`, `--version` | Seçenekleri ve kuralları veya sürümü yazar |
+
+Birlikte anlamı olmayan seçenekler sessizce yok sayılmaz, hata olur.
 
 | Çıkış kodu | Anlamı |
 |---|---|
-| 0 | Temiz |
-| 1 | En az bir bulgu var |
+| 0 | Temiz veya yalnızca `warn` düzeyinde bulgu var |
+| 1 | `error` düzeyinde en az bir bulgu var; `--diff` ile düzeltilecek bir şey var |
 | 2 | Kontrol edilemeyen bir şey var: bozuk dosya, bozuk ayar, olmayan yol |
 
 Bir dosya okunamazsa diğerleri yine kontrol edilir.
 
 ### Çıktı biçimleri
 
-- `--format text`: yukarıdaki gibi, varsayılan biçim.
-- `--format json`: tek bir JSON belgesi. `files_checked`, `findings` (`file`, `line`, `column`, `rule`, `message`) ve `errors` (`file`, `message`) alanlarını içerir. Ayar dosyası bozuksa belge yazılmaz; hata standart hataya gider ve çıkış kodu 2 olur.
-- `--format github`: GitHub Actions açıklamaları (`::warning file=...`). Yolların doğru eşleşmesi için aracı reponun kök klasöründe çalıştırabilirsiniz. GitHub bir adımda gösterilen açıklama sayısını sınırlar.
+- `--format text`: bulgu başına bir satır. Terminal dışında varsayılan biçimdir.
+- `--format pretty`: kod satırını ve işareti gösterir. Terminalde varsayılan biçimdir. Renkler yalnızca terminalde kullanılır ve `NO_COLOR` ortam değişkeni ile kapatılabilir.
+- `--format json`: tek bir JSON belgesi. `files_checked`, `findings` (`file`, `line`, `column`, `rule`, `level`, `message`) ve `errors` (`file`, `message`) alanlarını içerir. Ayar dosyası bozuksa belge yazılmaz; hata standart hataya gider ve çıkış kodu 2 olur.
+- `--format github`: GitHub Actions açıklamaları. `error` düzeyindeki bulgular `::warning`, `warn` düzeyindekiler `::notice` olur; `::error` kontrol edilemeyen dosyalar içindir. Yolların doğru eşleşmesi için aracı reponun kök klasöründe çalıştırabilirsiniz. GitHub bir adımda gösterilen açıklama sayısını sınırlar.
+- `--format sarif`: kod tarama servislerinin okuduğu SARIF 2.1.0 belgesi.
 
 ### Commit öncesi kontrol
 
@@ -59,9 +98,41 @@ exec limpid-lint --changed
 
 Bu seçenek `git` komutunu kullanır ve bulunulan klasörün reposuna bakar. Ayar dosyası stage'den değil diskten okunur.
 
+### Bir dalın değişikliklerini kontrol etme
+
+`limpid-lint --since origin/main`, bulunulan dalın `origin/main` dalından ayrıldığı yerden bu yana değişen dosyaları kontrol eder. Diğer dala sonradan gelen değişiklikler sayılmaz. İçerik diskten okunur, bu yüzden commit edilmemiş değişiklikler de dahildir; git'e hiç eklenmemiş yeni dosyalar dahil değildir. CI'da reponun geçmişi de alınmalıdır (`actions/checkout` için `fetch-depth: 0`), yoksa ortak commit bulunamaz ve araç hata verir.
+
+### Var olan bir projede başlama
+
+Eski bulguları düzeltmeden yalnızca yenileri engellemek için bir liste oluşturabilirsiniz:
+
+```sh
+limpid-lint --write-baseline limpid-baseline.json
+limpid-lint --baseline limpid-baseline.json
+```
+
+Listedeki bulgular yazılmaz ve çıkış kodunu etkilemez, kaç tane oldukları özette görünür. Bir bulgu satır numarasıyla değil dosyası, kuralı ve satırının metniyle tanınır; üstüne kod eklenmesi onu yeni yapmaz, satırın kendisi değişince yeniden bildirilir. Dosya adları listenin bulunduğu klasöre göre yazılır. `--write-baseline` listeyi baştan yazar, bu yüzden projenin tamamıyla çalıştırılması gerekir.
+
+### Otomatik düzeltme
+
+`--fix` yalnızca `unused-allow` bulgularını düzeltir: hiçbir şeyi susturmayan yorumu siler, bir kısmı gereken yorumda yalnızca gereksiz adları çıkarır. Diğer bulgular bir ad veya karar gerektirdiği için otomatik düzeltilmez. Kodun değişmediği, dosya yazılmadan önce token'lar karşılaştırılarak doğrulanır. Ardından kalan bulgular yazılır. `--diff` aynı değişiklikleri dosyalara dokunmadan `git apply` ile uygulanabilen bir fark olarak gösterir.
+
+### Kabuk tamamlama
+
+```sh
+# bash: ~/.bashrc içine
+eval "$(limpid-lint --completions bash)"
+# zsh: ~/.zshrc içine, compinit satırından sonra
+source <(limpid-lint --completions zsh)
+# fish
+limpid-lint --completions fish > ~/.config/fish/completions/limpid-lint.fish
+```
+
 ### Ayar dosyası
 
-Araç, taranan her yol için o klasördeki `limpid-lint.toml` dosyasını, yoksa üst klasörlerdeki en yakın olanı kullanır. Böylece `limpid-lint /baska/proje` o projenin kendi ayarıyla çalışır. Kullanılan dosya standart hataya `settings: ...` satırıyla yazılır. `--config DOSYA` verilirse bütün yollar için yalnızca o dosya geçerlidir. Taranan klasörün altındaki alt projelerin ayar dosyaları okunmaz. Yazılmayan kurallar varsayılan değerle çalışır, bilinmeyen adlar hata sayılır.
+`limpid-lint init`, bulunulan klasöre bütün kuralları ve açıklamalarını içeren bir `limpid-lint.toml` yazar. Var olan dosyayı değiştirmez. Adı `init` olan bir klasör `./init` yazılarak kontrol edilebilir.
+
+Araç, taranan her yol için o klasördeki `limpid-lint.toml` dosyasını, yoksa üst klasörlerdeki en yakın olanı kullanır. Böylece `limpid-lint /baska/proje` o projenin kendi ayarıyla çalışır. Kullanılan dosya standart hataya `settings: ...` satırıyla yazılır. `--config DOSYA` verilirse bütün yollar için yalnızca o dosya geçerlidir. Taranan klasörün altındaki alt projelerin ayar dosyaları okunmaz. Yazılmayan ayarlar varsayılan değeri alır, bilinmeyen adlar hata sayılır.
 
 ```toml
 exclude = ["generated/", "/src/bindings.rs"]
@@ -76,7 +147,19 @@ allowed-starts = ["Command::new", "builder", "Query::select"]
 
 [rules.long-closure-chain]
 enabled = false
+
+[rules.long-condition]
+level = "warn"
+
+[[overrides]]
+paths = ["examples/", "benches/"]
+rules.magic-index.enabled = false
+rules.positional-bool = { level = "warn", max = 1 }
 ```
+
+`level` bir kuralın önemini belirler. Varsayılan değer `"error"` olur; `"warn"` yazılırsa bulgular yine gösterilir ama çıkış kodunu etkilemez.
+
+`[[overrides]]` bazı dosyalara farklı kural ayarı verir. `paths` desenleri `exclude` ile aynı şekilde yazılır. Yalnızca yazılan değerler değişir, diğerleri genel ayardan gelir. Bir dosyaya birden fazla bölüm uyuyorsa sonraki geçerlidir.
 
 `exclude` desenleri `.gitignore` satırları gibi yazılır ve ayar dosyasının klasöründen başlar; `--config` ile verilen dosyada bulunulan klasörden başlar. Dışlanan bir dosya, adı komut satırında verilse bile kontrol edilmez, çünkü commit araçları dosya adlarını tek tek verir.
 
@@ -87,7 +170,7 @@ Git reposunda `.gitignore` ile yok sayılan dosyalar taranmaz. Bu davranış `re
 `include-tests` bir kuralın test kodunda da çalışıp çalışmayacağını belirler. Varsayılan değer `magic-index` için `false`, diğer kurallar için `true` olur, çünkü testler küçük ve bilinen verilere sık sık `lines[1]` gibi erişir. `large-test-module` için `false` yazmak kuralı kapatmakla aynıdır. Test kodu sayılanlar:
 
 - `#[cfg(test)]` veya `#[cfg(all(test, ...))]` taşıyan modüller, işlevler ve `impl` blokları, `#![cfg(test)]` ile başlayan dosyalar
-- `#[cfg(test)] mod checks;` ile bağlanan `checks.rs` dosyası ve onun altındaki modüller
+- `#[cfg(test)] mod checks;` ile bağlanan `checks.rs` dosyası ve onun altındaki modüller; `#[path = "..."]` ile başka ad verilen dosyalar da tanınır
 - `#[test]`, `#[tokio::test]`, `#[rstest]`, `#[fixture]`, `#[test_case]`, `#[test_matrix]`, `#[quickcheck]`, `#[wasm_bindgen_test]` ve `#[bench]` taşıyan işlevler; niteliğin adındaki son parçaya bakılır
 - Paketin içindeki `tests` klasörlerinde duran dosyalar ve adı `tests.rs` veya `test.rs` olan dosyalar
 
@@ -114,7 +197,8 @@ Karşılaştırma Clippy 0.1.97 ile yapıldı: lint listesi ve açıklamaları o
 | Konu | Clippy'de olan | Bu araçta |
 |---|---|---|
 | Uzun fonksiyon | `too_many_lines` | Yok, Clippy yeterli |
-| Karmaşık fonksiyon | `cognitive_complexity`, `excessive_nesting` | Yok, Clippy yeterli |
+| Karmaşık fonksiyon | `cognitive_complexity` | Yok, Clippy yeterli |
+| Derin iç içe bloklar | `excessive_nesting`. `clippy.toml` içinde `excessive-nesting-threshold` yazılınca çalıştığı denendi | Yok, Clippy yeterli |
 | Karmaşık tür | `type_complexity` | Yok, Clippy yeterli |
 | Tanımda çok `bool` | `fn_params_excessive_bools`, `struct_excessive_bools` | Yok, Clippy yeterli |
 | Çağrıda adsız `true`/`false` | Karşılığı bulunmadı. Üstteki lint tanıma bakar ve varsayılan olarak üçten fazla `bool` ister; tek `bool` alan bir fonksiyonun `draw(3, true)` çağrısını bildirmez | `positional-bool` |
@@ -123,21 +207,30 @@ Karşılaştırma Clippy 0.1.97 ile yapıldı: lint listesi ve açıklamaları o
 | `x.get(0)` | `get_first` | Yok, Clippy yeterli |
 | Kod arasındaki test modülü | `items_after_test_module` yalnızca yerine, `tests_outside_test_module` modülün varlığına bakar. `inline_modules` boyuta bakmadan bütün satır içi modülleri bildirir | `large-test-module` satır eşiği kullanır ve yalnızca test modüllerine bakar |
 | Uzun zincir | Karşılığı bulunmadı | `long-method-chain`, `long-closure-chain` |
+| Uzun `match` kolu | Karşılığı bulunmadı; `too_many_lines` bütün işleve bakar | `long-match-arm` |
+| Uzun koşul | Karşılığı bulunmadı; `nonminimal_bool` yalnızca sadeleşebilen ifadeleri bildirir | `long-condition` |
+| Olumsuz `bool` adı | Karşılığı bulunmadı | `negated-name` |
+| Kısa ad | `many_single_char_names` (pedantic) aynı kapsamdaki adları sayar, `min_ident_chars` (restriction) adın ne kadar kullanıldığına bakmaz | `short-name` tanım ile son kullanım arasındaki uzaklığa bakar |
+| Büyük demet dönüş türü | `type_complexity` denemede beş değerli `(u32, ..)` demetini bildirmedi | `large-tuple-return` |
+| Yorum satırına alınmış kod | Karşılığı bulunmadı | `commented-out-code` |
 
 `inline_modules` ile kısmi örtüşme vardır. Belgesi `#[cfg(test)]` modüllerini atladığını söyler, ama denemede `cargo clippy --all-targets` ile test modülünü de bildirdi. Hiç satır içi modül istemeyen bir projede o lint yeterli olabilir; bu kural kısa test modüllerine izin vermek içindir.
 
 ## Nasıl çalışır
 
-1. `discover` verilen yollardaki `.rs` dosyalarını bulur. Gizli klasörleri, `Cargo.toml` yanındaki `target` klasörünü, sembolik bağlantıları, dışlanan ve git'in yok saydığı dosyaları atlar. `--changed` ile dosya listesi ve içerikler `git` üzerinden okunur.
+1. `discover` verilen yollardaki `.rs` dosyalarını bulur. Gizli klasörleri, `Cargo.toml` yanındaki `target` klasörünü, sembolik bağlantıları, dışlanan ve git'in yok saydığı dosyaları atlar. `--changed` ile dosya listesi ve içerikler, `--since` ile yalnızca dosya listesi `git` üzerinden okunur. `project` her yol için ayar dosyasını bulur ve dosyaya özel ayarları uygular.
 2. `source` dosyayı okur ve `syn` ile sözdizimi ağacına çevirir. 1 MiB'den büyük veya UTF-8 olmayan dosyalar hata üretir. `nesting` aşırı iç içe kodu ayrıştırmadan önce reddeder, çünkü `syn` böyle bir dosyada yığını taşırıp programı çökertirdi.
 3. `rules` altındaki her kural ağacı kendi modülünde gezer. `println!` gibi makroların içi, virgülle ayrılmış ifadelerden oluşuyorsa kontrol edilir.
-4. `silence` yorumları bulur. Yorumlar ağaçta yer almadığı için iki token arasındaki metinde aranır; metin sabitlerinin içi yorum sanılmaz.
-5. `test_code` ve `test_files` test kodunun yerini bulur, `app` kapsam dışı ve susturulmuş bulguları eler ve çıkış kodunu belirler, `report` kalanları satır sırasıyla yazar.
+4. `comments` yorumları, `silence` bunların içindeki susturmaları bulur. Yorumlar ağaçta yer almadığı için iki token arasındaki metinde aranır; metin sabitlerinin içi yorum sanılmaz.
+5. `test_code` ve `test_files` test kodunun yerini bulur, `checker` kapsam dışı ve susturulmuş bulguları eler. `baseline` bilinen bulguları çıkarır, `report` kalanları satır sırasıyla yazar, `app` çıkış kodunu belirler.
+6. `fix` düzeltilmiş satırları hesaplar, `diff` onları gösterir, `replace_file` dosyayı tek adımda değiştirir. `watch` dosyaların boyutunu ve değişme zamanını saniyede iki kez karşılaştırır.
 
 Yanlış uyarıları azaltmak için bazı kullanımlar bilerek bildirilmez:
 
 - `positional-bool`: tek argümanlı metotlar (`options.append(true)`), `Some(true)` gibi tek değerli kurucular, tek argümanlı `new`, `from`, `drop`, `black_box`, `set_...` ve `with_...` çağrıları, `bool` değerini veri olarak alan `store`, `insert`, `map_or`, `replace` gibi adlar.
 - `magic-index`: `.0` ve `[0]`.
+- `negated-name` ve `large-tuple-return`: bir trait uygulamasındaki işlevler, çünkü imzayı trait belirler.
+- `commented-out-code`: belge yorumları, `/* */` yorumları ve içinde ``` geçen yorumlar.
 - `long-method-chain`: art arda gelen aynı metot (`command.arg(..).arg(..)`) bir kez sayılır.
 
 Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodunda çalıştırır ve sonucun temiz olmasını bekler.
@@ -149,13 +242,19 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `magic-index` `.get(4)` ve `.nth(4)` çağrılarına bakmaz. `max` en az 0 olduğu için `.0` ve `[0]` hiçbir ayarla bildirilemez.
 - `macro_rules!` tanımlarının ve kendi söz dizimi olan makroların içi kontrol edilmez; bu makroların içindeki susturma yorumu yalnızca alttaki ilk satırı kapsar. `matches!` içinde yalnızca ilk argümana bakılır.
 - `long-method-chain` kurucu zincirlerini türden değil addan tanır: `Command::new(..)` ile `Regex::new(..)` tür bilgisi olmadan aynı görünür. Bu yüzden istisnalar `allowed-starts` listesindedir ve listedeki bir çağrıyla başlayan zincir, sonuna ne eklenirse eklensin bildirilmez.
-- `#[path = "..."] mod x;` ile veya satır içi bir modülün içinden bağlanan dosyaların test olduğu anlaşılmaz. `proptest!` gibi makroların içi de test kodu olarak tanınmaz.
+- `#[path = "..."] mod x;` bildirimi dosyanın kendi klasöründe ve bir üst klasörde aranır; daha uzaktaki bir dosyadan bağlanan test dosyası tanınmaz. Satır içi bir modülün içinden bağlanan dosyaların test olduğu da anlaşılmaz. `proptest!` gibi makroların içi de test kodu olarak tanınmaz.
 - `large-test-module` yalnızca `#[cfg(test)]` ve `#[cfg(all(test, ...))]` modüllerini tanır.
 - Tek başına geçerli Rust dosyası olmayan `include!` parçaları, başında `---` bölümü olan cargo-script dosyaları ve yalnızca 2015 sürümünde geçerli sözdizimi ayrıştırılamaz. Bu dosyalar hata olarak yazılır ve çıkış kodu 2 olur.
 - İç içelik sınırı token sayısından tahmin edilir: tek bir ifade 5.000 token'ı aşarsa, örneğin binlerce halkalı tek bir zincirse, dosya reddedilir. Uzun `match` blokları ve listeler etkilenmez.
 - Susturma yalnızca `//` yorumuyla yapılır.
-- Otomatik düzeltme yoktur.
-- `--changed` yalnızca stage'e bakar; iki dal arasındaki farkı kontrol etmez ve başka bir reponun yolunu kabul etmez.
+- `--fix` susturma yorumu dışında bir şey düzeltmez. Yorumun açıklaması sonraki satırda ayrı bir yorum olarak sürüyorsa o satır kalır.
+- `commented-out-code` yorumun Rust kodu olarak çözümlenip çözümlenmediğine bakar; koda çok benzeyen bir açıklama yanlış bildirilebilir, yarım kalmış kod gözden kaçabilir. `negated-name` İngilizce kelimelere bakar.
+- `--watch` her değişiklikten sonra bütün dosyaları yeniden kontrol eder, sonuçları saklamaz. Yaklaşık 880 dosyalık bir denemede tam kontrol Linux'ta 6 saniye kadar sürdü.
+- `--watch` boyutu ve değişme zamanı aynı kalan bir değişikliği fark etmez.
+- `--baseline` listesi yalnızca verilen yollardaki dosyaları değerlendirir; silinen dosyaların eski kayıtları listede kalır ve bildirilmez.
+- SARIF çıktısı resmi şemaya karşı doğrulandı, ancak GitHub kod taramasına yüklenerek denenmedi.
+- Tamamlama betikleri Linux'ta bash 5.2, zsh ve fish ile denendi. macOS ile gelen bash 3.2'de denenmedi.
+- `--changed` ve `--since` başka bir reponun yolunu kabul etmez. `--since` git'e eklenmemiş dosyaları görmez.
 - GitHub açıklamaları gerçek bir Actions çalışmasında denenmedi, yalnızca yazılan metin test edildi.
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
 - Araç Linux'ta denendi. macOS'a özgü kod içermez, ancak macOS'ta denenmedi.

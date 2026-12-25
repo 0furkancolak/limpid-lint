@@ -58,7 +58,7 @@ pub fn changed_rust_files(
             !directory.as_os_str().is_empty() && is_skipped_directory(&repository.root().join(directory))
         });
         let absolute = repository.root().join(relative);
-        if has_rust_extension(&absolute) && !is_skipped && !exclusions.contain_file(&absolute) {
+        if has_rust_name(&absolute) && !is_skipped && !exclusions.contain_file(&absolute) {
             let display = repository.display_path(&absolute);
             discovery.files.insert(SourceFile { display, absolute });
         }
@@ -73,6 +73,7 @@ impl Discovery {
         // Hidden directories are left out by `is_entered`; `.ignore` files belong to other tools.
         walk.hidden(false).ignore(false).filter_entry(is_entered);
         walk.git_ignore(respects_git).git_exclude(respects_git).git_global(respects_git);
+        walk.ignore_case_insensitive(git_ignores_case(absolute));
         for entry in walk.build() {
             match entry {
                 Ok(entry) if is_rust_file(&entry) => {
@@ -103,11 +104,20 @@ fn is_entered(entry: &DirEntry) -> bool {
 
 /// Links are not followed, so a link cycle cannot trap the walk.
 fn is_rust_file(entry: &DirEntry) -> bool {
-    entry.file_type().is_some_and(|file_type| file_type.is_file()) && has_rust_extension(entry.path())
+    entry.file_type().is_some_and(|file_type| file_type.is_file()) && has_rust_name(entry.path())
 }
 
-fn has_rust_extension(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| extension == "rs")
+/// macOS keeps metadata in `._name.rs` next to `name.rs` on disks that cannot store it otherwise.
+fn has_rust_name(path: &Path) -> bool {
+    let is_metadata = path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"._"));
+    !is_metadata && path.extension().is_some_and(|extension| extension == "rs")
+}
+
+/// `git init` looks at the disk in the same way to decide whether patterns in `.gitignore` match
+/// names in other letter case.
+fn git_ignores_case(directory: &Path) -> bool {
+    let repository = directory.ancestors().find(|ancestor| ancestor.join(".git").exists());
+    repository.is_some_and(|repository| repository.join(".GIT").exists())
 }
 
 fn is_skipped_directory(path: &Path) -> bool {

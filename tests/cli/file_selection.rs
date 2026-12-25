@@ -1,4 +1,6 @@
-//! `exclude` and `.gitignore`.
+//! `exclude`, `.gitignore` and files that only look like Rust files.
+
+use std::process::Command;
 
 use crate::workspace::{CLEAN, FAILED, git, reported_files, run, stderr, workspace, write};
 
@@ -56,6 +58,39 @@ fn files_ignored_by_git_are_skipped_unless_switched_off() {
 
     write(&directory, "limpid-lint.toml", "respect-gitignore = false\n");
     assert_eq!(run_count(&directory), 4);
+}
+
+#[test]
+fn gitignore_patterns_ignore_case_where_git_does() {
+    let directory = workspace("gitignore_case");
+    git(&directory, &["init", "-q"]);
+    write(&directory, ".gitignore", "Build/\n");
+    write(&directory, "build/a.rs", PROBLEM);
+
+    let mut check = Command::new("git");
+    check.args(["check-ignore", "-q", "build/a.rs"]).current_dir(&directory);
+    let is_ignored_by_git = check.status().unwrap().success();
+
+    let checked = reported_files(&run(&directory, &[]));
+    let expected: &[&str] = if is_ignored_by_git { &[] } else { &["build/a.rs"] };
+    assert_eq!(checked, expected);
+}
+
+/// macOS writes `._name` next to a file on disks that cannot store its extended attributes.
+#[test]
+fn metadata_files_of_macos_are_not_checked() {
+    let directory = workspace("apple_double");
+    git(&directory, &["init", "-q"]);
+    write(&directory, "a.rs", "fn a() {}\n");
+    write(&directory, "._a.rs", b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        \xff");
+    git(&directory, &["add", "."]);
+
+    for arguments in [&[][..], &["--changed"]] {
+        let output = run(&directory, arguments);
+        assert_eq!(output.status.code(), Some(CLEAN), "{}", stderr(&output));
+    }
+    // A file named by the user is still checked.
+    assert_eq!(run(&directory, &["._a.rs"]).status.code(), Some(FAILED));
 }
 
 fn run_count(directory: &std::path::Path) -> usize {

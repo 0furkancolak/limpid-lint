@@ -61,7 +61,8 @@ draw(3, true); // limpid-lint: allow(positional-bool)
 - Only the syntax is checked; the tool does not know types. Exceptions work by name, so some findings will be wrong and some problems will be missed.
 - Macro definitions and macros with their own syntax are not checked.
 - `--fix` only removes silencing comments without effect.
-- The tool was tested on Linux. It has no code specific to macOS, but it was not tried there.
+- File names are compared byte by byte. A name with decomposed accents (NFD), as macOS can store it, does not match the composed (NFC) spelling in `exclude`, `paths` or `.gitignore`, and its known findings look new when `--since` and `--baseline` are combined.
+- The tool was tested on Linux and, built from source, on macOS 27.3 (Apple M4): the tests, every output format, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch`, a scan on an exFAT disk, `cargo install` into a temporary directory, and completions in bash 3.2 and zsh 5.9. Not tried on macOS: a downloaded signed package and fish completions. The speed was not measured there.
 
 The Turkish README has the full list, all settings and the comparison with Clippy.
 

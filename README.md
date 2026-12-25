@@ -175,7 +175,7 @@ rules.positional-bool = { level = "warn", max = 1 }
 
 `exclude` desenleri `.gitignore` satırları gibi yazılır ve ayar dosyasının klasöründen başlar; `--config` ile verilen dosyada bulunulan klasörden başlar. Dışlanan bir dosya, adı komut satırında verilse bile kontrol edilmez, çünkü commit araçları dosya adlarını tek tek verir.
 
-Git reposunda `.gitignore` ile yok sayılan dosyalar taranmaz. Bu davranış `respect-gitignore = false` ile kapatılabilir. Adı doğrudan verilen bir dosya `.gitignore` içinde olsa da kontrol edilir.
+Git reposunda `.gitignore` ile yok sayılan dosyalar taranmaz. Dosya sistemi büyük ve küçük harfi ayırmıyorsa (macOS'ta varsayılan) `.gitignore` desenleri de git'teki gibi ayırmaz; `exclude` ve `paths` desenleri her zaman ayırır. Yok sayma `respect-gitignore = false` ile kapatılabilir. Adı doğrudan verilen bir dosya `.gitignore` içinde olsa da kontrol edilir.
 
 `allowed-starts` yalnızca `long-method-chain` için geçerlidir: bu çağrılardan biriyle başlayan zincirler bildirilmez. Adın son parçaları yeterlidir; `Command::new`, `std::process::Command::new(..)` ile de eşleşir. Varsayılan liste `["Command::new", "builder"]` değeridir, yazdığınız liste onun yerine geçer.
 
@@ -230,7 +230,7 @@ Karşılaştırma Clippy 0.1.97 ile yapıldı: lint listesi ve açıklamaları o
 
 ## Nasıl çalışır
 
-1. `discover` verilen yollardaki `.rs` dosyalarını bulur. Gizli klasörleri, `Cargo.toml` yanındaki `target` klasörünü, sembolik bağlantıları, dışlanan ve git'in yok saydığı dosyaları atlar. `--changed` ile dosya listesi ve içerikler, `--since` ile yalnızca dosya listesi `git` üzerinden okunur. `project` her yol için ayar dosyasını bulur ve dosyaya özel ayarları uygular.
+1. `discover` verilen yollardaki `.rs` dosyalarını bulur. Gizli klasörleri, `Cargo.toml` yanındaki `target` klasörünü, sembolik bağlantıları, macOS'un bazı disklerde oluşturduğu `._ad.rs` üst veri dosyalarını, dışlanan ve git'in yok saydığı dosyaları atlar. `--changed` ile dosya listesi ve içerikler, `--since` ile yalnızca dosya listesi `git` üzerinden okunur. `project` her yol için ayar dosyasını bulur ve dosyaya özel ayarları uygular.
 2. `source` dosyayı okur ve `syn` ile sözdizimi ağacına çevirir. 1 MiB'den büyük veya UTF-8 olmayan dosyalar hata üretir. `nesting` aşırı iç içe kodu ayrıştırmadan önce reddeder, çünkü `syn` böyle bir dosyada yığını taşırıp programı çökertirdi.
 3. `rules` altındaki her kural ağacı kendi modülünde gezer. `println!` gibi makroların içi, virgülle ayrılmış ifadelerden oluşuyorsa kontrol edilir.
 4. `comments` yorumları, `silence` bunların içindeki susturmaları bulur. Yorumlar ağaçta yer almadığı için iki token arasındaki metinde aranır; metin sabitlerinin içi yorum sanılmaz.
@@ -265,11 +265,13 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `--watch` boyutu ve değişme zamanı aynı kalan bir değişikliği fark etmez.
 - `--baseline` listesi yalnızca verilen yollardaki dosyaları değerlendirir; silinen dosyaların eski kayıtları listede kalır ve bildirilmez.
 - SARIF çıktısı resmi şemaya karşı doğrulandı, ancak GitHub kod taramasına yüklenerek denenmedi.
-- Tamamlama betikleri Linux'ta bash 5.2, zsh ve fish ile denendi. macOS ile gelen bash 3.2'de denenmedi.
+- Tamamlama betikleri Linux'ta bash 5.2, zsh ve fish ile, macOS'ta sistemle gelen bash 3.2 ve zsh 5.9 ile denendi. fish macOS'ta denenmedi.
 - `--changed` ve `--since` başka bir reponun yolunu kabul etmez. `--since` git'e eklenmemiş dosyaları görmez.
 - GitHub açıklamaları gerçek bir Actions çalışmasında denenmedi, yalnızca yazılan metin test edildi.
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
-- Araç Linux'ta denendi. macOS'a özgü kod içermez, ancak macOS'ta denenmedi.
+- Dosya adları bayt bayt karşılaştırılır. macOS'ta `ç`, `ş`, `ü` gibi harfler bir dosya adında iki parçalı (NFD) durabilir; böyle bir ad `exclude`, `paths` ve `.gitignore` içindeki tek parçalı (NFC) yazımla eşleşmez, `--since` ile `--baseline` birlikte kullanıldığında da eski bulgular yeni görünür. Bu dosyalar yine de kontrol edilir.
+- `--fix` dosyayı yenisiyle değiştirir; izinler korunur, Finder etiketleri gibi ek öznitelikler korunmaz.
+- Araç Linux'ta ve macOS 27.3'te (Apple M4) kaynaktan derlenerek denendi. macOS'ta testler, bütün çıktı biçimleri, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch` ve exFAT disk üzerinde tarama çalıştırıldı. `cargo install` geçici bir klasöre yapılarak denendi. İndirilen imzalı paket macOS'ta denenmedi, hız ayrıca ölçülmedi.
 
 ## Lisans
 

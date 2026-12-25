@@ -103,9 +103,20 @@ impl Changes {
         let options = "--literal-pathspecs diff --raw -z --no-abbrev --no-renames --no-ext-diff";
         let mut arguments: Vec<&OsStr> = options.split(' ').map(OsStr::new).collect();
         arguments.extend(["--diff-filter=ACMT", compared_with, "--"].map(OsStr::new));
+        let path = name_on_disk(path);
         arguments.push(path.as_os_str());
         Ok(regular_files(&run_git(&arguments)?))
     }
+}
+
+/// Git compares names exactly, but macOS also opens `src` as `SRC`; such a path would select
+/// nothing and look clean. A link stays as it is, because git knows only the link itself.
+fn name_on_disk(path: &Path) -> PathBuf {
+    if path.is_symlink() {
+        return path.to_owned();
+    }
+    // A staged file may be gone from the disk.
+    path.canonicalize().unwrap_or_else(|_| path.to_owned())
 }
 
 /// Reads records of the form `:old-mode new-mode old-id new-id status`, NUL, path, NUL.

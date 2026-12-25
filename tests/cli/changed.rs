@@ -142,3 +142,26 @@ fn make_executable(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
+
+/// Git compares names exactly, so a name that opens the directory could still select nothing.
+#[test]
+fn a_path_in_other_letter_case_selects_the_same_files() {
+    let directory = repository("changed_letter_case");
+    write(&directory, "src/a.rs", PROBLEM);
+    git(&directory, &["add", "-A"]);
+    let disk_ignores_case = directory.join("SRC").exists();
+
+    let files = reported_files(&run(&directory, &["--changed", "SRC"]));
+
+    let expected: &[&str] = if disk_ignores_case { &["src/a.rs"] } else { &[] };
+    assert_eq!(files, expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_staged_link_that_leaves_the_repository_is_skipped() {
+    let directory = repository("changed_link");
+    std::os::unix::fs::symlink("/", directory.join("outside.rs")).unwrap();
+    git(&directory, &["add", "-A"]);
+    assert_eq!(run(&directory, &["--changed", "outside.rs"]).status.code(), Some(CLEAN));
+}

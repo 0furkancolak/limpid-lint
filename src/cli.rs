@@ -47,6 +47,8 @@ pub enum Action {
     #[default]
     Report,
     Stats,
+    Diff,
+    Fix,
     WriteBaseline(PathBuf),
 }
 
@@ -73,6 +75,8 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
             "--changed" => options.select(Selection::Changed)?,
             "--since" => options.select(Selection::Since(text_value(name, inline_value, &mut arguments)?))?,
             "--stats" => options.act(Action::Stats)?,
+            "--diff" => options.act(Action::Diff)?,
+            "--fix" => options.act(Action::Fix)?,
             "--write-baseline" => {
                 let file = value(name, inline_value, &mut arguments)?;
                 options.act(Action::WriteBaseline(file.into()))?;
@@ -100,7 +104,7 @@ impl CheckOptions {
 
     fn act(&mut self, action: Action) -> Result<(), String> {
         if self.action != Action::Report && self.action != action {
-            let actions = "--stats and --write-baseline";
+            let actions = "--stats, --diff, --fix and --write-baseline";
             return Err(format!("only one of {actions} can be used"));
         }
         self.action = action;
@@ -109,17 +113,20 @@ impl CheckOptions {
 
     /// Refuses combinations in which one of the options would silently do nothing or do harm.
     fn check_combination(&self) -> Result<(), String> {
-        let prints_findings = self.action == Action::Report;
+        let prints_findings = matches!(self.action, Action::Report | Action::Fix);
         let uses_baseline = self.baseline.is_some();
         let problem = match self.action {
+            Action::Fix | Action::Diff if self.selection == Selection::Changed => {
+                "--fix and --diff work on the files on disk, not on the staged content of --changed"
+            }
             Action::WriteBaseline(_) if self.selection != Selection::All => {
                 "--write-baseline needs all files, without --changed or --since"
             }
-            Action::WriteBaseline(_) if uses_baseline => {
-                "--baseline has no effect together with --write-baseline"
+            Action::WriteBaseline(_) | Action::Diff if uses_baseline => {
+                "--baseline has no effect together with --write-baseline or --diff"
             }
             _ if !prints_findings && self.format != Format::Auto => {
-                "--format has no effect together with --stats or --write-baseline"
+                "--format has no effect together with --stats, --diff or --write-baseline"
             }
             _ => return Ok(()),
         };

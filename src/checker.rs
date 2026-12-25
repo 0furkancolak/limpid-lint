@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::config::Config;
 use crate::finding::Finding;
+use crate::fix::{self, Line};
 use crate::reader::Reader;
 use crate::report::ReportedFinding;
 use crate::rules::Rule;
@@ -47,6 +48,18 @@ impl<'reader> Checker<'reader> {
             ReportedFinding::new(display.to_owned(), finding, level, line)
         });
         Ok(reported.collect())
+    }
+
+    /// The lines of `text` with everything that can be fixed safely, or `None` if that is nothing.
+    pub fn fix<'text>(
+        &mut self,
+        file: &Path,
+        text: &'text str,
+        config: &Config,
+    ) -> Result<Option<Vec<Line<'text>>>, String> {
+        let parsed = source::parse(text)?;
+        let inspection = self.inspect(file, &parsed, config)?;
+        fix::fix(text, &parsed, &inspection.useless_allows)
     }
 
     /// Everything to report, without what a comment silences.

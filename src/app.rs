@@ -11,7 +11,7 @@ use crate::config::Level;
 use crate::output::{print, print_status};
 use crate::report::{FileError, Report};
 use crate::rules::Rule;
-use crate::{explain, help};
+use crate::{diff, explain, fix, help, replace_file};
 
 /// Parsing recurses into nested code; the default 8 MiB is too little for generated files.
 /// The system only provides the pages that are really touched.
@@ -52,7 +52,9 @@ fn run(options: &CheckOptions) -> Result<Outcome, String> {
     let targets = check::load_targets(options, &origin)?;
     let baseline = baseline(options)?;
     match &options.action {
+        Action::Diff => return show_fixes(&origin, &targets),
         Action::WriteBaseline(path) => return write_baseline(Baseline::create(path)?, &origin, &targets),
+        Action::Fix => apply_fixes(&origin, &targets),
         Action::Report | Action::Stats => {}
     }
     check_and_print(options, &origin, &targets, baseline)
@@ -140,6 +142,53 @@ fn write_baseline(mut baseline: Baseline, origin: &Origin, targets: &[Target]) -
     baseline.save()?;
     print_status(format_args!("{count} findings written to the baseline"));
     Ok(Outcome::Clean)
+}
+
+/// Writes the diff of all fixes; the exit code says whether there are any.
+fn show_fixes(origin: &Origin, targets: &[Target]) -> Result<Outcome, String> {
+    let mut errors = check::discovery_errors(targets);
+    let mut checker = Checker::new(&origin.reader);
+    let mut fixed_files = 0;
+    for (project, file) in check::distinct_files(targets) {
+        let text = origin.reader.read(&file.absolute);
+        let config = project.config_for(&file.absolute);
+        let result = text.and_then(|text| {
+            let Some(lines) = checker.fix(&file.absolute, &text, &config)? else {
+                return Ok(());
+            };
+            fixed_files += 1;
+            print(|output| diff::write(output, &file.display, &lines)).map(|_| ())
+        });
+        if let Err(message) = result {
+            errors.push(FileError { path: file.display.clone(), message });
+        }
+    }
+    print_errors(&errors);
+    print_status(format_args!("{fixed_files} files would change"));
+    Ok(match (errors.is_empty(), fixed_files) {
+        (false, _) => Outcome::Failed,
+        (true, 0) => Outcome::Clean,
+        (true, _) => Outcome::FoundProblems,
+    })
+}
+
+/// Files that cannot be read or parsed are reported by the check that follows.
+fn apply_fixes(origin: &Origin, targets: &[Target]) {
+    let mut checker = Checker::new(&origin.reader);
+    let mut fixed_files = 0;
+    for (project, file) in check::distinct_files(targets) {
+        let Ok(text) = origin.reader.read(&file.absolute) else {
+            continue;
+        };
+        let Ok(Some(lines)) = checker.fix(&file.absolute, &text, &project.config_for(&file.absolute)) else {
+            continue;
+        };
+        match replace_file::replace(&file.absolute, &fix::new_text(&lines)) {
+            Ok(()) => fixed_files += 1,
+            Err(error) => print_status(format_args!("cannot fix {}: {error}", file.display.display())),
+        }
+    }
+    print_status(format_args!("{fixed_files} files fixed"));
 }
 
 pub fn print_help() -> Result<Outcome, String> {

@@ -29,7 +29,7 @@ impl Value {
     }
 }
 
-pub const ALL: [CommandLineOption; 10] = [
+pub const ALL: [CommandLineOption; 12] = [
     with_value("--config", Value::File, "use FILE instead of the nearest limpid-lint.toml"),
     flag("--changed", "check only files staged in git, with their staged content"),
     with_value("--since", Value::Reference, "check only files that changed since the branch left REF"),
@@ -37,6 +37,8 @@ pub const ALL: [CommandLineOption; 10] = [
     with_value("--baseline", Value::File, "hide the findings that are listed in FILE"),
     with_value("--write-baseline", Value::File, "write the current findings to FILE"),
     flag("--stats", "print the number of findings per rule and per file"),
+    flag("--diff", "show what --fix would change"),
+    flag("--fix", "remove silencing comments that have no effect"),
     with_value("--explain", Value::Rule, "say why a rule exists and how to set it"),
     CommandLineOption { short: Some("-h"), ..flag("--help", "print this text") },
     CommandLineOption { short: Some("-V"), ..flag("--version", "print the version") },

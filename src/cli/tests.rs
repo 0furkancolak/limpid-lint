@@ -85,3 +85,31 @@ fn every_described_option_is_understood() {
         }
     }
 }
+
+#[test]
+fn combinations_without_a_meaning_are_refused() {
+    let refused: [&[&str]; 10] = [
+        &["--changed", "--since", "main"],
+        &["--since", "main", "--since", "other"],
+        &["--stats", "--fix"],
+        &["--diff", "--fix"],
+        &["--fix", "--changed"],
+        &["--diff", "--changed"],
+        &["--write-baseline", "b", "--changed"],
+        &["--write-baseline", "b", "--baseline", "b"],
+        &["--diff", "--baseline", "b"],
+        &["--stats", "--format", "json"],
+    ];
+    for arguments in refused {
+        assert!(parse_all(arguments).is_err(), "accepted: {arguments:?}");
+    }
+    let accepted: [&[&str]; 4] = [
+        &["--since", "main", "--baseline", "b", "--format", "sarif"],
+        &["--fix", "--since=main"],
+        &["--fix", "--format", "json"],
+        &["--stats", "--changed", "--baseline", "b"],
+    ];
+    for arguments in accepted {
+        assert!(parse_all(arguments).is_ok(), "refused: {arguments:?}");
+    }
+}

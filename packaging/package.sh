@@ -33,6 +33,8 @@ make_app() {
     cp "$binary" "$contents/MacOS/$name"
 }
 
+# Panic messages contain source paths; without this they would show the name of the person building.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 cargo build --release --locked ${features[@]+"${features[@]}"}
 binary="${CARGO_TARGET_DIR:-target}/release/$name"
 

@@ -66,7 +66,7 @@ impl Config {
         Self::parse(&text).map_err(|error| format!("{}: {error}", path.display()))
     }
 
-    fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|error| error.to_string())?;
         let tables = config.overrides.iter().map(|entry| &entry.rules).chain([&config.rules]);
         for (rule, settings) in tables.flatten() {

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ignore::{DirEntry, WalkBuilder};
 
-use crate::git::GitIndex;
+use crate::git::Changes;
 use crate::path_patterns::PathPatterns;
 use crate::report::FileError;
 
@@ -45,20 +45,21 @@ pub fn rust_files(path: &Path, exclusions: &PathPatterns, git_ignored: GitIgnore
     discovery
 }
 
-/// The staged Rust files below `path`.
+/// The changed Rust files below `path`.
 pub fn changed_rust_files(
     path: &Path,
     exclusions: &PathPatterns,
-    index: &GitIndex,
+    changes: &Changes,
 ) -> Result<Discovery, String> {
     let mut discovery = Discovery::default();
-    for relative in index.changed_files(path)? {
+    let repository = &changes.repository;
+    for relative in changes.files(path)? {
         let is_skipped = relative.ancestors().skip(1).any(|directory| {
-            !directory.as_os_str().is_empty() && is_skipped_directory(&index.root().join(directory))
+            !directory.as_os_str().is_empty() && is_skipped_directory(&repository.root().join(directory))
         });
-        let absolute = index.root().join(relative);
+        let absolute = repository.root().join(relative);
         if has_rust_extension(&absolute) && !is_skipped && !exclusions.contain_file(&absolute) {
-            let display = index.display_path(&absolute);
+            let display = repository.display_path(&absolute);
             discovery.files.insert(SourceFile { display, absolute });
         }
     }

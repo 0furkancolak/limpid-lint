@@ -1,21 +1,17 @@
-//! Runs the checks and prints the report.
+//! Carries out what the command line asks for.
 
-use std::collections::BTreeSet;
-use std::fmt;
-use std::io::{self, BufWriter, ErrorKind, Write};
 use std::process::ExitCode;
 use std::thread;
 
+use crate::baseline::Baseline;
+use crate::check::{self, Origin, Target};
 use crate::checker::Checker;
-use crate::cli::{CheckOptions, Selection};
-use crate::config::{self, Level};
-use crate::discover::{self, Discovery};
-use crate::explain;
-use crate::git::GitIndex;
-use crate::project::Project;
-use crate::reader::Reader;
+use crate::cli::{Action, CheckOptions};
+use crate::config::Level;
+use crate::output::{print, print_status};
 use crate::report::{FileError, Report};
 use crate::rules::Rule;
+use crate::{explain, help};
 
 /// Parsing recurses into nested code; the default 8 MiB is too little for generated files.
 /// The system only provides the pages that are really touched.
@@ -42,79 +38,51 @@ impl Outcome {
     }
 }
 
-pub fn check_on_large_stack(options: CheckOptions) -> Result<Outcome, String> {
+pub fn run_on_large_stack(options: CheckOptions) -> Result<Outcome, String> {
     let worker = thread::Builder::new()
         .stack_size(STACK_BYTES)
-        .spawn(move || check(&options))
+        .spawn(move || run(&options))
         .map_err(|error| format!("cannot start the worker thread: {error}"))?;
     worker.join().unwrap_or_else(|_| Err("the check stopped unexpectedly".to_owned()))
 }
 
-/// One path from the command line: the settings that apply to it and the files below it.
-struct Target {
-    project: Project,
-    discovery: Discovery,
+fn run(options: &CheckOptions) -> Result<Outcome, String> {
+    // All settings are read first, so a broken file stops the run before anything is checked.
+    let origin = Origin::open(&options.selection)?;
+    let targets = check::load_targets(options, &origin)?;
+    let baseline = baseline(options)?;
+    match &options.action {
+        Action::WriteBaseline(path) => return write_baseline(Baseline::create(path)?, &origin, &targets),
+        Action::Report | Action::Stats => {}
+    }
+    check_and_print(options, &origin, &targets, baseline)
 }
 
-fn check(options: &CheckOptions) -> Result<Outcome, String> {
-    let reader = match options.selection {
-        Selection::All => Reader::Disk,
-        Selection::Changed => Reader::Index(GitIndex::open()?),
-    };
-    // All settings are read first, so a broken file stops the run before anything is checked.
-    let targets = load_targets(options, &reader)?;
-    let report = check_targets(targets, &reader);
+fn baseline(options: &CheckOptions) -> Result<Option<Baseline>, String> {
+    options.baseline.as_deref().map(Baseline::load).transpose()
+}
 
-    let mut output = BufWriter::new(io::stdout().lock());
-    ignore_closed_pipe(report.write(&mut output, options.format).and_then(|()| output.flush()))?;
+fn check_and_print(
+    options: &CheckOptions,
+    origin: &Origin,
+    targets: &[Target],
+    mut baseline: Option<Baseline>,
+) -> Result<Outcome, String> {
+    check::announce_settings(targets);
+    let report = check::check_targets(targets, &origin.reader, baseline.as_mut());
+    print(|output| match options.action {
+        Action::Stats => report.write_stats(output),
+        _ => report.write(output, options.format),
+    })?;
     print_summary(&report);
+    if let Some(baseline) = baseline {
+        print_baseline_summary(&report, &baseline);
+    }
     Ok(outcome(&report))
 }
 
-fn load_targets(options: &CheckOptions, reader: &Reader) -> Result<Vec<Target>, String> {
-    let mut announced = BTreeSet::new();
-    let mut targets = Vec::new();
-    for path in &options.paths {
-        let project = Project::load(options.config.as_deref(), path)?;
-        if let Some(file) = &project.config_file
-            && announced.insert(file.clone())
-        {
-            print_status(format_args!("settings: {}", file.display()));
-        }
-        let discovery = match reader {
-            Reader::Disk => discover::rust_files(path, &project.exclusions, project.config.git_ignored()),
-            Reader::Index(index) => discover::changed_rust_files(path, &project.exclusions, index)?,
-        };
-        targets.push(Target { project, discovery });
-    }
-    Ok(targets)
-}
-
-fn check_targets(targets: Vec<Target>, reader: &Reader) -> Report {
-    let mut report = Report::default();
-    let mut checker = Checker::new(reader);
-    let mut checked_files = BTreeSet::new();
-
-    for Target { project, discovery } in targets {
-        report.errors.extend(discovery.errors);
-        for file in discovery.files {
-            if !checked_files.insert(file.absolute.clone()) {
-                continue;
-            }
-            match checker.check(&file.absolute, &file.display, &project.config_for(&file.absolute)) {
-                Ok(findings) => report.findings.extend(findings),
-                Err(message) => report.errors.push(FileError { path: file.display, message }),
-            }
-        }
-    }
-    report.files_checked = checked_files.len();
-    report
-}
-
 fn print_summary(report: &Report) {
-    for error in &report.errors {
-        print_status(format_args!("error: {}: {}", error.path.display(), error.message));
-    }
+    print_errors(&report.errors);
     print_status(format_args!(
         "{} files checked, {} findings, {} errors",
         report.files_checked,
@@ -124,6 +92,20 @@ fn print_summary(report: &Report) {
     let warnings = report.findings.iter().filter(|reported| reported.level == Level::Warn).count();
     if warnings > 0 {
         print_status(format_args!("{warnings} of the findings are warnings"));
+    }
+}
+
+fn print_errors(errors: &[FileError]) {
+    for error in errors {
+        print_status(format_args!("error: {}: {}", error.path.display(), error.message));
+    }
+}
+
+fn print_baseline_summary(report: &Report, baseline: &Baseline) {
+    print_status(format_args!("{} known findings hidden by the baseline", report.known_findings));
+    let solved = baseline.count_solved();
+    if solved > 0 {
+        print_status(format_args!("{solved} findings in the baseline are solved; it can be written again"));
     }
 }
 
@@ -137,57 +119,39 @@ fn outcome(report: &Report) -> Outcome {
     }
 }
 
-/// `limpid-lint | head` closes our output early; that is not a failure.
-fn ignore_closed_pipe(result: io::Result<()>) -> Result<(), String> {
-    match result {
-        Err(error) if error.kind() != ErrorKind::BrokenPipe => {
-            Err(format!("cannot write the report: {error}"))
+fn write_baseline(mut baseline: Baseline, origin: &Origin, targets: &[Target]) -> Result<Outcome, String> {
+    check::announce_settings(targets);
+    let mut errors = check::discovery_errors(targets);
+    let mut checker = Checker::new(&origin.reader);
+    let mut count = 0;
+    for (project, file) in check::distinct_files(targets) {
+        match checker.check(&file.absolute, &file.display, &project.config_for(&file.absolute)) {
+            Ok(findings) => {
+                count += findings.len();
+                baseline.add(&file.absolute, &findings);
+            }
+            Err(message) => errors.push(FileError { path: file.display.clone(), message }),
         }
-        _ => Ok(()),
     }
-}
-
-/// Writes a line to stderr. `eprintln!` would panic when stderr is closed or full; the exit code
-/// still tells the result, so a lost status line is not worth stopping for.
-pub fn print_status(line: fmt::Arguments<'_>) {
-    let _ = writeln!(io::stderr(), "{line}");
+    print_errors(&errors);
+    if !errors.is_empty() {
+        return Err("the baseline was not written, because it would be incomplete".to_owned());
+    }
+    baseline.save()?;
+    print_status(format_args!("{count} findings written to the baseline"));
+    Ok(Outcome::Clean)
 }
 
 pub fn print_help() -> Result<Outcome, String> {
-    ignore_closed_pipe(write_help(&mut io::stdout().lock()))?;
-    Ok(Outcome::Clean)
+    print(help::write).map(|_| Outcome::Clean)
 }
 
 pub fn explain(rule: Rule) -> Result<Outcome, String> {
-    ignore_closed_pipe(explain::write(&mut io::stdout().lock(), rule))?;
-    Ok(Outcome::Clean)
+    print(|output| explain::write(output, rule)).map(|_| Outcome::Clean)
 }
 
 pub fn print_version() -> Result<Outcome, String> {
+    use std::io::Write;
     let version = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
-    ignore_closed_pipe(writeln!(io::stdout().lock(), "{version}"))?;
-    Ok(Outcome::Clean)
-}
-
-fn write_help(output: &mut impl Write) -> io::Result<()> {
-    writeln!(output, "Finds hard-to-read Rust patterns that Clippy does not report.\n")?;
-    writeln!(output, "Usage: limpid-lint [OPTION]... [PATH]...\n")?;
-    writeln!(output, "PATH is a file or a directory, the current directory by default.\n")?;
-    writeln!(output, "Options:")?;
-    writeln!(output, "  --config FILE    use FILE instead of the nearest {}", config::DEFAULT_FILE)?;
-    writeln!(output, "  --changed        check only files staged in git, with their staged content")?;
-    writeln!(
-        output,
-        "  --format FORMAT  text, json, github, sarif or pretty; the default is pretty at a terminal and text elsewhere"
-    )?;
-    writeln!(output, "  --explain RULE   say why a rule exists and how to set it")?;
-    writeln!(output, "  -h, --help       print this text")?;
-    writeln!(output, "  -V, --version    print the version\n")?;
-    writeln!(output, "Rules and their default `max`:")?;
-    for rule in Rule::ALL {
-        writeln!(output, "  {rule:<20}{:>3}  {}", rule.default_max(), rule.limit_meaning())?;
-    }
-    writeln!(output, "\nmagic-index skips test code unless the settings say `include-tests = true`.")?;
-    writeln!(output, "To silence a rule: // limpid-lint: allow(rule-name)")?;
-    writeln!(output, "Exit code: 0 clean, 1 findings, 2 something could not be checked")
+    print(|output| writeln!(output, "{version}")).map(|_| Outcome::Clean)
 }

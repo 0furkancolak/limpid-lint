@@ -163,7 +163,7 @@ fn help_succeeds_and_unknown_options_fail() {
     let help = run(&directory, &["--help"]);
     assert_eq!(help.status.code(), Some(CLEAN));
     assert!(stdout(&help).contains("long-closure-chain"));
-    assert_eq!(run(&directory, &["--fix"]).status.code(), Some(FAILED));
+    assert_eq!(run(&directory, &["--fast"]).status.code(), Some(FAILED));
 }
 
 #[test]
@@ -240,7 +240,7 @@ fn assert_exit_codes_without_stderr(name: &str, stderr: impl Fn() -> Stdio) {
     write(&directory, "clean.rs", "fn a() {}\n");
     write(&directory, "broken.rs", "fn a( {\n");
 
-    let cases = [("clean.rs", CLEAN), ("found.rs", FINDINGS), ("broken.rs", FAILED), ("--fix", FAILED)];
+    let cases = [("clean.rs", CLEAN), ("found.rs", FINDINGS), ("broken.rs", FAILED), ("--fast", FAILED)];
     for (argument, expected) in cases {
         let mut command = Command::new(PROGRAM);
         command.current_dir(&directory).arg(argument).stdout(Stdio::null()).stderr(stderr());

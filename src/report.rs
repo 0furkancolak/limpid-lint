@@ -11,6 +11,7 @@ use pretty::Colors;
 
 mod pretty;
 mod sarif;
+mod stats;
 
 #[cfg(test)]
 mod tests;
@@ -31,9 +32,10 @@ pub enum Format {
 }
 
 impl Format {
-    const ALL: [Self; 6] = [Self::Auto, Self::Text, Self::Json, Self::Github, Self::Sarif, Self::Pretty];
+    /// Those that can be asked for.
+    pub const NAMED: [Self; 5] = [Self::Text, Self::Json, Self::Github, Self::Sarif, Self::Pretty];
 
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Auto => "auto",
             Self::Text => "text",
@@ -45,8 +47,8 @@ impl Format {
     }
 
     pub fn from_name(name: &str) -> Result<Self, String> {
-        let known = || Self::ALL.map(Self::name).join(", ");
-        let format = Self::ALL.into_iter().find(|format| format.name() == name);
+        let known = || Self::NAMED.map(Self::name).join(", ");
+        let format = Self::NAMED.into_iter().find(|format| format.name() == name);
         format.ok_or_else(|| format!("unknown format `{name}`, expected one of: {}", known()))
     }
 }
@@ -56,6 +58,8 @@ pub struct Report {
     pub findings: Vec<ReportedFinding>,
     pub errors: Vec<FileError>,
     pub files_checked: usize,
+    /// Findings that were left out because a baseline lists them.
+    pub known_findings: usize,
 }
 
 /// A finding together with everything that is needed to show it.
@@ -75,7 +79,7 @@ impl ReportedFinding {
 }
 
 /// A file or directory that could not be checked.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FileError {
     pub path: PathBuf,
     pub message: String,
@@ -92,6 +96,10 @@ impl Report {
             Format::Sarif => sarif::write(self, output),
             Format::Pretty => pretty::write(self, output, if is_terminal { colors() } else { Colors::Off }),
         }
+    }
+
+    pub fn write_stats(&self, output: &mut impl Write) -> io::Result<()> {
+        stats::write(self, output)
     }
 
     fn write_text(&self, output: &mut impl Write) -> io::Result<()> {

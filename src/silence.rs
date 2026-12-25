@@ -22,24 +22,33 @@ mod tests;
 const MARKER: &str = "limpid-lint:";
 
 /// The rules named in one comment and the lines they are silenced on.
-struct Silence {
+struct Silence<'text> {
     rules: Vec<Rule>,
     lines: RangeInclusive<usize>,
     /// Where the comment itself stands.
-    comment: LineColumn,
-    comment_end: LineColumn,
+    start: LineColumn,
+    end: LineColumn,
+    comment: &'text str,
 }
 
-impl Silence {
+impl Silence<'_> {
     fn covers(&self, finding: &Finding) -> bool {
         self.rules.contains(&finding.rule) && self.lines.contains(&finding.start.line)
     }
 }
 
-pub struct Silences(Vec<Silence>);
+pub struct Silences<'text>(Vec<Silence<'text>>);
 
-impl Silences {
-    pub fn collect(source: &ParsedSource<'_>) -> Result<Self, String> {
+/// A comment with names that silence nothing.
+pub struct UselessAllow<'text> {
+    pub finding: Finding,
+    pub comment: &'text str,
+    /// The names that are needed.
+    pub kept: Vec<Rule>,
+}
+
+impl<'text> Silences<'text> {
+    pub fn collect(source: &ParsedSource<'text>) -> Result<Self, String> {
         let comments = marked_comments(source);
         let covered_nodes =
             NodeEnds::find(&source.ast, comments.iter().filter_map(|comment| comment.next_code));
@@ -52,7 +61,13 @@ impl Silences {
                 Some(start) => start.line..=covered_nodes.last_line(start),
                 None => comment.start.line..=comment.start.line,
             };
-            silences.push(Silence { rules, lines, comment: comment.start, comment_end: comment.end });
+            silences.push(Silence {
+                rules,
+                lines,
+                start: comment.start,
+                end: comment.end,
+                comment: comment.text,
+            });
         }
         Ok(Self(silences))
     }
@@ -70,7 +85,7 @@ impl Silences {
         findings: &[Finding],
         has_run: impl Fn(Rule) -> bool,
         max: usize,
-    ) -> Vec<Finding> {
+    ) -> Vec<UselessAllow<'text>> {
         let Self(silences) = self;
         let mut useless = Vec::new();
         for silence in silences {
@@ -82,25 +97,33 @@ impl Silences {
                 .filter(|finding| silence.covers(finding))
                 .map(|finding| finding.rule)
                 .collect();
-            let is_unused = |rule: &&Rule| has_run(**rule) && !used.contains(rule);
-            let names: Vec<&str> = silence.rules.iter().filter(is_unused).map(|rule| rule.name()).collect();
-            if names.len() > max {
-                let message = format!("nothing to silence here for {}; remove it", names.join(", "));
-                useless.push(Finding {
-                    rule: Rule::UnusedAllow,
-                    start: silence.comment,
-                    end: silence.comment_end,
-                    message,
-                });
+            let is_unused = |rule: &Rule| has_run(*rule) && !used.contains(rule);
+            let (unused, kept): (Vec<Rule>, Vec<Rule>) = silence.rules.iter().copied().partition(is_unused);
+            if unused.len() > max {
+                useless.push(UselessAllow::new(silence, &unused, kept));
             }
         }
         useless
     }
 }
 
+impl<'text> UselessAllow<'text> {
+    fn new(silence: &Silence<'text>, unused: &[Rule], kept: Vec<Rule>) -> Self {
+        let names = unused.iter().map(|rule| rule.name()).collect::<Vec<_>>().join(", ");
+        let finding = Finding {
+            rule: Rule::UnusedAllow,
+            start: silence.start,
+            end: silence.end,
+            message: format!("nothing to silence here for {names}; remove it"),
+        };
+        Self { finding, comment: silence.comment, kept }
+    }
+}
+
 struct MarkedComment<'text> {
     start: LineColumn,
     end: LineColumn,
+    text: &'text str,
     /// What follows the marker.
     instruction: &'text str,
     /// Where the covered code starts, or `None` for a comment behind code.
@@ -112,7 +135,13 @@ fn marked_comments<'text>(source: &ParsedSource<'text>) -> Vec<MarkedComment<'te
     for comment in line_comments(source) {
         if let Some(instruction) = instruction_of(&comment) {
             let next_code = comment.next_code.filter(|_| comment.placement == Placement::OwnLine);
-            marked.push(MarkedComment { start: comment.start, end: comment.end(), instruction, next_code });
+            marked.push(MarkedComment {
+                start: comment.start,
+                end: comment.end(),
+                text: comment.text,
+                instruction,
+                next_code,
+            });
         }
     }
     marked

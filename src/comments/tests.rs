@@ -9,9 +9,6 @@ fn comments_have_their_position_and_text() {
 
     let found: Vec<_> = comments.iter().map(|it| (it.start.line, it.start.column, it.text)).collect();
     assert_eq!(found, [(1, 0, "// ğ first"), (3, 9, "// yes"), (4, 12, "// last")]);
-    for comment in &comments {
-        assert!(text[comment.offset..].starts_with(comment.text));
-    }
     let placements: Vec<_> = comments.iter().map(|comment| comment.placement).collect();
     assert_eq!(placements, [Placement::OwnLine, Placement::OwnLine, Placement::BehindCode]);
 }

@@ -13,8 +13,6 @@ const FILE_START: LineColumn = LineColumn { line: 1, column: 0 };
 
 pub struct LineComment<'text> {
     pub start: LineColumn,
-    /// Byte position of the slashes in the source text.
-    pub offset: usize,
     /// The whole comment with its slashes, without the line break.
     pub text: &'text str,
     pub placement: Placement,
@@ -85,7 +83,6 @@ impl Gap {
                 let is_on_first_line = position.line == self.position.line;
                 comments.push(LineComment {
                     start: position,
-                    offset: self.offset + text.len() - comment.len(),
                     text: line,
                     placement: if is_on_first_line { self.first_line } else { Placement::OwnLine },
                     next_code,

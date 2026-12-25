@@ -1,4 +1,4 @@
-//! Reads the git index: the content that the next commit will contain.
+//! Asks git which files changed, and for the content that the next commit will contain.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -14,16 +14,16 @@ const FILE_MODES: [&str; 2] = ["100644", "100755"];
 
 const NEW_MODE_POSITION: usize = 1;
 
-pub struct GitIndex {
+#[derive(Clone)]
+pub struct Repository {
     root: PathBuf,
     current_directory: PathBuf,
 }
 
-impl GitIndex {
+impl Repository {
     /// Opens the repository that contains the current directory.
     pub fn open() -> Result<Self, String> {
-        let output = run_git(&["rev-parse".as_ref(), "--show-toplevel".as_ref()])?;
-        let root = PathBuf::from(output.trim_end_matches(['\r', '\n']));
+        let root = PathBuf::from(run_git_line(&["rev-parse", "--show-toplevel"])?);
         let current_directory = std::env::current_dir().and_then(|directory| directory.canonicalize());
         let current_directory =
             current_directory.map_err(|error| format!("cannot find the current directory: {error}"))?;
@@ -37,15 +37,6 @@ impl GitIndex {
 
     pub fn display_path(&self, absolute: &Path) -> PathBuf {
         absolute.strip_prefix(&self.current_directory).unwrap_or(absolute).to_owned()
-    }
-
-    /// Added and modified files below `path`, relative to the root.
-    pub fn changed_files(&self, path: &Path) -> Result<Vec<PathBuf>, String> {
-        let options = "--literal-pathspecs diff --cached --raw -z --no-abbrev --no-renames --no-ext-diff";
-        let mut arguments: Vec<&OsStr> = options.split(' ').map(OsStr::new).collect();
-        arguments.extend(["--diff-filter=ACMT", "--"].map(OsStr::new));
-        arguments.push(path.as_os_str());
-        Ok(regular_files(&run_git(&arguments)?))
     }
 
     /// The staged content of a file, with the same limits as a file on disk.
@@ -63,13 +54,57 @@ impl GitIndex {
             .spawn()
             .map_err(|error| format!("cannot run git: {error}"))?;
         // Taking the pipe out closes it after reading, so git stops even if the file is too large.
-        let text = child.stdout.take().map(source::read_text);
+        let text = child.stdout.take().map(|output| source::read_text(output, source::MAX_FILE_BYTES));
         let status = child.wait().map_err(|error| format!("cannot run git: {error}"))?;
         match text {
             Some(Err(error)) => Err(error),
             Some(Ok(text)) if status.success() => Ok(text),
             _ => Err("not in the git index".to_owned()),
         }
+    }
+}
+
+/// Files that were added or modified, compared with some earlier state.
+pub struct Changes {
+    pub repository: Repository,
+    comparison: Comparison,
+}
+
+enum Comparison {
+    /// The index with the last commit.
+    Staged,
+    /// The files on disk with this commit.
+    Since(String),
+}
+
+impl Changes {
+    pub fn staged(repository: Repository) -> Self {
+        Self { repository, comparison: Comparison::Staged }
+    }
+
+    /// Compares with the commit where the current branch left `reference`, so later work on the
+    /// other branch does not count as a change.
+    pub fn since(repository: Repository, reference: &str) -> Result<Self, String> {
+        let commit = format!("{reference}^{{commit}}");
+        let commit = run_git_line(&["rev-parse", "--verify", "--quiet", "--end-of-options", &commit])
+            .map_err(|_| format!("git does not know the commit `{reference}`"))?;
+        let base = run_git_line(&["merge-base", &commit, "HEAD"]).map_err(|_| {
+            format!("`{reference}` and HEAD have no common commit here; a shallow clone needs more history")
+        })?;
+        Ok(Self { repository, comparison: Comparison::Since(base) })
+    }
+
+    /// Changed files below `path`, relative to the root of the repository.
+    pub fn files(&self, path: &Path) -> Result<Vec<PathBuf>, String> {
+        let compared_with = match &self.comparison {
+            Comparison::Staged => "--cached",
+            Comparison::Since(commit) => commit,
+        };
+        let options = "--literal-pathspecs diff --raw -z --no-abbrev --no-renames --no-ext-diff";
+        let mut arguments: Vec<&OsStr> = options.split(' ').map(OsStr::new).collect();
+        arguments.extend(["--diff-filter=ACMT", compared_with, "--"].map(OsStr::new));
+        arguments.push(path.as_os_str());
+        Ok(regular_files(&run_git(&arguments)?))
     }
 }
 
@@ -84,6 +119,11 @@ fn regular_files(raw_diff: &str) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+fn run_git_line(arguments: &[&str]) -> Result<String, String> {
+    let arguments: Vec<&OsStr> = arguments.iter().map(OsStr::new).collect();
+    Ok(run_git(&arguments)?.trim_end_matches(['\r', '\n']).to_owned())
 }
 
 fn run_git(arguments: &[&OsStr]) -> Result<String, String> {

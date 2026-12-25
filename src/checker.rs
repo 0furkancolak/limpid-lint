@@ -7,7 +7,7 @@ use crate::finding::Finding;
 use crate::reader::Reader;
 use crate::report::ReportedFinding;
 use crate::rules::Rule;
-use crate::silence::Silences;
+use crate::silence::{Silences, UselessAllow};
 use crate::source::{self, ParsedSource};
 use crate::test_code::TestCode;
 use crate::test_files::TestFiles;
@@ -15,6 +15,11 @@ use crate::test_files::TestFiles;
 pub struct Checker<'reader> {
     reader: &'reader Reader,
     test_files: TestFiles<'reader>,
+}
+
+struct Inspection<'text> {
+    findings: Vec<Finding>,
+    useless_allows: Vec<UselessAllow<'text>>,
 }
 
 impl<'reader> Checker<'reader> {
@@ -31,11 +36,8 @@ impl<'reader> Checker<'reader> {
     ) -> Result<Vec<ReportedFinding>, String> {
         let text = self.reader.read(file)?;
         let parsed = source::parse(&text)?;
-        let silences = Silences::collect(&parsed)?;
-        let test_code = self.test_code(file, &parsed);
-
-        let mut findings = run_rules(&parsed, &silences, &test_code, config);
-        findings.retain(|finding| !silences.covers(finding));
+        let Inspection { mut findings, useless_allows } = self.inspect(file, &parsed, config)?;
+        findings.extend(useless_allows.into_iter().map(|allow| allow.finding));
         findings.sort_by_key(|finding| (finding.start, finding.rule));
 
         let lines: Vec<&str> = text.lines().collect();
@@ -47,33 +49,40 @@ impl<'reader> Checker<'reader> {
         Ok(reported.collect())
     }
 
+    /// Everything to report, without what a comment silences.
+    fn inspect<'text>(
+        &mut self,
+        file: &Path,
+        parsed: &ParsedSource<'text>,
+        config: &Config,
+    ) -> Result<Inspection<'text>, String> {
+        let silences = Silences::collect(parsed)?;
+        let test_code = self.test_code(file, parsed);
+        let is_checked =
+            |finding: &Finding| config.includes_tests(finding.rule) || !test_code.contains(finding.start);
+
+        let mut findings = run_rules(parsed, config);
+        findings.retain(is_checked);
+        let mut useless_allows = match config.limit(Rule::UnusedAllow) {
+            Some(max) => silences.without_effect(&findings, |rule| config.limit(rule).is_some(), max),
+            None => Vec::new(),
+        };
+        useless_allows.retain(|allow| is_checked(&allow.finding) && !silences.covers(&allow.finding));
+        findings.retain(|finding| !silences.covers(finding));
+        Ok(Inspection { findings, useless_allows })
+    }
+
     fn test_code(&mut self, file: &Path, parsed: &ParsedSource<'_>) -> TestCode {
         if self.test_files.contain(file) { TestCode::WholeFile } else { TestCode::find(file, &parsed.ast) }
     }
 }
 
-/// All findings outside of excluded test code, including those that a comment silences.
-fn run_rules(
-    parsed: &ParsedSource<'_>,
-    silences: &Silences,
-    test_code: &TestCode,
-    config: &Config,
-) -> Vec<Finding> {
-    let is_checked =
-        |finding: &Finding| config.includes_tests(finding.rule) || !test_code.contains(finding.start);
-
+fn run_rules(parsed: &ParsedSource<'_>, config: &Config) -> Vec<Finding> {
     let mut findings = Vec::new();
     for rule in Rule::ALL {
         if let Some(options) = config.options(rule) {
             findings.extend(rule.check(parsed, &options));
         }
-    }
-    findings.retain(is_checked);
-
-    if let Some(max) = config.limit(Rule::UnusedAllow) {
-        let mut useless = silences.without_effect(&findings, |rule| config.limit(rule).is_some(), max);
-        useless.retain(is_checked);
-        findings.extend(useless);
     }
     findings
 }

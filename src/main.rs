@@ -1,6 +1,8 @@
 //! Command-line checker for hard-to-read Rust patterns that Clippy does not report.
 
 mod app;
+mod baseline;
+mod check;
 mod checker;
 mod cli;
 mod comments;
@@ -9,10 +11,14 @@ mod discover;
 mod explain;
 mod finding;
 mod git;
+mod help;
 mod nesting;
+mod options;
+mod output;
 mod path_patterns;
 mod project;
 mod reader;
+mod replace_file;
 mod report;
 mod rules;
 mod silence;
@@ -29,13 +35,13 @@ fn main() -> ExitCode {
         Command::Help => app::print_help(),
         Command::Version => app::print_version(),
         Command::Explain(rule) => app::explain(rule),
-        Command::Check(options) => app::check_on_large_stack(options),
+        Command::Check(options) => app::run_on_large_stack(options),
     });
 
     match result {
         Ok(outcome) => outcome.exit_code(),
         Err(message) => {
-            app::print_status(format_args!("error: {message}"));
+            output::print_status(format_args!("error: {message}"));
             app::Outcome::Failed.exit_code()
         }
     }

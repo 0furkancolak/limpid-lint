@@ -11,7 +11,7 @@ use crate::nesting;
 #[cfg(test)]
 mod tests;
 
-const MAX_FILE_BYTES: u64 = 1024 * 1024;
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 pub struct ParsedSource<'text> {
     /// The text that token positions refer to.
@@ -21,20 +21,24 @@ pub struct ParsedSource<'text> {
 }
 
 pub fn read_limited(path: &Path) -> Result<String, String> {
+    read_file(path, MAX_FILE_BYTES)
+}
+
+pub fn read_file(path: &Path, max_bytes: u64) -> Result<String, String> {
     // Opening a named pipe would block until somebody writes to it.
     let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
     if !metadata.is_file() {
         return Err("not a regular file".to_owned());
     }
 
-    read_text(File::open(path).map_err(|error| error.to_string())?)
+    read_text(File::open(path).map_err(|error| error.to_string())?, max_bytes)
 }
 
-pub fn read_text(input: impl Read) -> Result<String, String> {
+pub fn read_text(input: impl Read, max_bytes: u64) -> Result<String, String> {
     let mut bytes = Vec::new();
-    input.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
-    if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err(format!("larger than {MAX_FILE_BYTES} bytes"));
+    input.take(max_bytes + 1).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("larger than {max_bytes} bytes"));
     }
     String::from_utf8(bytes).map_err(|_| "not valid UTF-8".to_owned())
 }

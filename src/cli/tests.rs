@@ -53,7 +53,7 @@ fn recognises_version() {
 
 #[test]
 fn rejects_unknown_options_and_a_missing_config_path() {
-    assert!(parse_all(&["--fix"]).unwrap_err().contains("--fix"));
+    assert!(parse_all(&["--fast"]).unwrap_err().contains("--fast"));
     assert!(parse_all(&["--config"]).unwrap_err().contains("--config"));
 }
 
@@ -74,4 +74,14 @@ fn explains_known_rules_only() {
     assert_eq!(parse_all(&["--explain", "magic-index"]), Ok(Command::Explain(Rule::MagicIndex)));
     assert!(parse_all(&["--explain=magic"]).unwrap_err().contains("magic-index"));
     assert!(parse_all(&["--explain"]).unwrap_err().contains("--explain needs"));
+}
+
+#[test]
+fn every_described_option_is_understood() {
+    for option in &options::ALL {
+        for name in option.short.into_iter().chain([option.long]) {
+            let error = parse_all(&[name, "value"]).err().unwrap_or_default();
+            assert!(!error.contains("unknown option"), "{name}: {error}");
+        }
+    }
 }

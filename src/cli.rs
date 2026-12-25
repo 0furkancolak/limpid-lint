@@ -3,13 +3,12 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::options;
 use crate::report::Format;
 use crate::rules::Rule;
 
 #[cfg(test)]
 mod tests;
-
-const OPTIONS_WITH_VALUE: [&str; 3] = ["--config", "--format", "--explain"];
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -25,21 +24,34 @@ pub struct CheckOptions {
     pub config: Option<PathBuf>,
     pub format: Format,
     pub selection: Selection,
+    /// Known findings that are not reported again.
+    pub baseline: Option<PathBuf>,
+    pub action: Action,
     pub paths: Vec<PathBuf>,
 }
 
 /// Which files below the given paths are checked.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Selection {
     #[default]
     All,
     /// Files staged in git, with their staged content.
     Changed,
+    /// Files that differ from where the branch left this git reference.
+    Since(String),
+}
+
+/// What happens with the selected files.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Action {
+    #[default]
+    Report,
+    Stats,
+    WriteBaseline(PathBuf),
 }
 
 pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let mut options = CheckOptions::default();
-
     while let Some(argument) = arguments.next() {
         let Some(option) = argument.to_str().filter(|text| text.starts_with('-')) else {
             options.paths.push(PathBuf::from(argument));
@@ -53,28 +65,72 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
                 let name = text_value(name, inline_value, &mut arguments)?;
                 return Rule::from_name(&name).map(Command::Explain).ok_or_else(|| unknown_rule(&name));
             }
-            "--config" => {
-                options.config = Some(value(name, inline_value, &mut arguments)?.into());
-            }
+            "--config" => options.config = Some(value(name, inline_value, &mut arguments)?.into()),
+            "--baseline" => options.baseline = Some(value(name, inline_value, &mut arguments)?.into()),
             "--format" => {
                 options.format = Format::from_name(&text_value(name, inline_value, &mut arguments)?)?;
             }
-            "--changed" => options.selection = Selection::Changed,
+            "--changed" => options.select(Selection::Changed)?,
+            "--since" => options.select(Selection::Since(text_value(name, inline_value, &mut arguments)?))?,
+            "--stats" => options.act(Action::Stats)?,
+            "--write-baseline" => {
+                let file = value(name, inline_value, &mut arguments)?;
+                options.act(Action::WriteBaseline(file.into()))?;
+            }
             "--" => options.paths.extend(arguments.by_ref().map(PathBuf::from)),
             _ => return Err(format!("unknown option `{option}`, see --help")),
         }
     }
 
+    options.check_combination()?;
     if options.paths.is_empty() {
         options.paths.push(PathBuf::from("."));
     }
     Ok(Command::Check(options))
 }
 
+impl CheckOptions {
+    fn select(&mut self, selection: Selection) -> Result<(), String> {
+        if self.selection != Selection::All && self.selection != selection {
+            return Err("only one of --changed and --since can be used, and only once".to_owned());
+        }
+        self.selection = selection;
+        Ok(())
+    }
+
+    fn act(&mut self, action: Action) -> Result<(), String> {
+        if self.action != Action::Report && self.action != action {
+            let actions = "--stats and --write-baseline";
+            return Err(format!("only one of {actions} can be used"));
+        }
+        self.action = action;
+        Ok(())
+    }
+
+    /// Refuses combinations in which one of the options would silently do nothing or do harm.
+    fn check_combination(&self) -> Result<(), String> {
+        let prints_findings = self.action == Action::Report;
+        let uses_baseline = self.baseline.is_some();
+        let problem = match self.action {
+            Action::WriteBaseline(_) if self.selection != Selection::All => {
+                "--write-baseline needs all files, without --changed or --since"
+            }
+            Action::WriteBaseline(_) if uses_baseline => {
+                "--baseline has no effect together with --write-baseline"
+            }
+            _ if !prints_findings && self.format != Format::Auto => {
+                "--format has no effect together with --stats or --write-baseline"
+            }
+            _ => return Ok(()),
+        };
+        Err(problem.to_owned())
+    }
+}
+
 /// Splits `--config=FILE`. Options without a value stay whole, so `--changed=x` is refused.
 fn split_option(option: &str) -> (&str, Option<&str>) {
     match option.split_once('=') {
-        Some((name, value)) if OPTIONS_WITH_VALUE.contains(&name) => (name, Some(value)),
+        Some((name, value)) if options::takes_value(name) => (name, Some(value)),
         _ => (option, None),
     }
 }

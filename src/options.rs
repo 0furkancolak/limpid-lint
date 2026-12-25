@@ -1,4 +1,4 @@
-//! The command-line options, described once for `--help`.
+//! The command-line options, described once for `--help` and for shell completions.
 
 pub struct CommandLineOption {
     pub long: &'static str,
@@ -14,6 +14,7 @@ pub enum Value {
     File,
     Format,
     Rule,
+    Shell,
     Reference,
 }
 
@@ -24,12 +25,13 @@ impl Value {
             Self::File => "FILE",
             Self::Format => "FORMAT",
             Self::Rule => "RULE",
+            Self::Shell => "SHELL",
             Self::Reference => "REF",
         }
     }
 }
 
-pub const ALL: [CommandLineOption; 12] = [
+pub const ALL: [CommandLineOption; 14] = [
     with_value("--config", Value::File, "use FILE instead of the nearest limpid-lint.toml"),
     flag("--changed", "check only files staged in git, with their staged content"),
     with_value("--since", Value::Reference, "check only files that changed since the branch left REF"),
@@ -39,7 +41,9 @@ pub const ALL: [CommandLineOption; 12] = [
     flag("--stats", "print the number of findings per rule and per file"),
     flag("--diff", "show what --fix would change"),
     flag("--fix", "remove silencing comments that have no effect"),
+    flag("--watch", "check again whenever a file changes"),
     with_value("--explain", Value::Rule, "say why a rule exists and how to set it"),
+    with_value("--completions", Value::Shell, "print a completion script for SHELL"),
     CommandLineOption { short: Some("-h"), ..flag("--help", "print this text") },
     CommandLineOption { short: Some("-V"), ..flag("--version", "print the version") },
 ];

@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use crate::completions::Shell;
 use crate::options;
 use crate::report::Format;
 use crate::rules::Rule;
@@ -15,6 +16,8 @@ pub enum Command {
     Help,
     Version,
     Explain(Rule),
+    Completions(Shell),
+    Init,
     Check(CheckOptions),
 }
 
@@ -49,10 +52,22 @@ pub enum Action {
     Stats,
     Diff,
     Fix,
+    Watch,
     WriteBaseline(PathBuf),
 }
 
-pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, String> {
+/// Only as the first argument; a directory with this name can be checked as `./init`.
+const INIT: &str = "init";
+
+pub fn parse(arguments: impl Iterator<Item = OsString>) -> Result<Command, String> {
+    let mut arguments = arguments.peekable();
+    if arguments.next_if(|argument| argument == INIT).is_some() {
+        return match arguments.next() {
+            None => Ok(Command::Init),
+            Some(_) => Err(format!("`{INIT}` takes no further arguments; a path can be written `./{INIT}`")),
+        };
+    }
+
     let mut options = CheckOptions::default();
     while let Some(argument) = arguments.next() {
         let Some(option) = argument.to_str().filter(|text| text.starts_with('-')) else {
@@ -67,6 +82,10 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
                 let name = text_value(name, inline_value, &mut arguments)?;
                 return Rule::from_name(&name).map(Command::Explain).ok_or_else(|| unknown_rule(&name));
             }
+            "--completions" => {
+                let name = text_value(name, inline_value, &mut arguments)?;
+                return Shell::from_name(&name).map(Command::Completions);
+            }
             "--config" => options.config = Some(value(name, inline_value, &mut arguments)?.into()),
             "--baseline" => options.baseline = Some(value(name, inline_value, &mut arguments)?.into()),
             "--format" => {
@@ -77,6 +96,7 @@ pub fn parse(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, S
             "--stats" => options.act(Action::Stats)?,
             "--diff" => options.act(Action::Diff)?,
             "--fix" => options.act(Action::Fix)?,
+            "--watch" => options.act(Action::Watch)?,
             "--write-baseline" => {
                 let file = value(name, inline_value, &mut arguments)?;
                 options.act(Action::WriteBaseline(file.into()))?;
@@ -104,7 +124,7 @@ impl CheckOptions {
 
     fn act(&mut self, action: Action) -> Result<(), String> {
         if self.action != Action::Report && self.action != action {
-            let actions = "--stats, --diff, --fix and --write-baseline";
+            let actions = "--stats, --diff, --fix, --watch and --write-baseline";
             return Err(format!("only one of {actions} can be used"));
         }
         self.action = action;
@@ -113,18 +133,20 @@ impl CheckOptions {
 
     /// Refuses combinations in which one of the options would silently do nothing or do harm.
     fn check_combination(&self) -> Result<(), String> {
-        let prints_findings = matches!(self.action, Action::Report | Action::Fix);
+        let prints_findings = matches!(self.action, Action::Report | Action::Fix | Action::Watch);
+        let is_for_people = matches!(self.format, Format::Auto | Format::Text | Format::Pretty);
         let uses_baseline = self.baseline.is_some();
         let problem = match self.action {
             Action::Fix | Action::Diff if self.selection == Selection::Changed => {
                 "--fix and --diff work on the files on disk, not on the staged content of --changed"
             }
-            Action::WriteBaseline(_) if self.selection != Selection::All => {
-                "--write-baseline needs all files, without --changed or --since"
+            Action::WriteBaseline(_) | Action::Watch if self.selection != Selection::All => {
+                "--write-baseline and --watch need all files, without --changed or --since"
             }
             Action::WriteBaseline(_) | Action::Diff if uses_baseline => {
                 "--baseline has no effect together with --write-baseline or --diff"
             }
+            Action::Watch if !is_for_people => "--watch writes for people: only text and pretty are possible",
             _ if !prints_findings && self.format != Format::Auto => {
                 "--format has no effect together with --stats, --diff or --write-baseline"
             }

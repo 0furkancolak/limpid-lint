@@ -8,8 +8,10 @@ use crate::rules::{Activation, Rule};
 
 pub fn write(output: &mut impl Write) -> io::Result<()> {
     writeln!(output, "Finds hard-to-read Rust patterns that Clippy does not report.\n")?;
-    writeln!(output, "Usage: limpid-lint [OPTION]... [PATH]...\n")?;
-    writeln!(output, "PATH is a file or a directory, the current directory by default.\n")?;
+    writeln!(output, "Usage: limpid-lint [OPTION]... [PATH]...")?;
+    writeln!(output, "       limpid-lint init\n")?;
+    writeln!(output, "PATH is a file or a directory, the current directory by default.")?;
+    writeln!(output, "`init` writes a limpid-lint.toml with every setting to the current directory.\n")?;
     writeln!(output, "Options:")?;
     for option in &options::ALL {
         let short = option.short.map(|short| format!("{short}, ")).unwrap_or_default();

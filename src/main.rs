@@ -6,6 +6,7 @@ mod check;
 mod checker;
 mod cli;
 mod comments;
+mod completions;
 mod config;
 mod diff;
 mod discover;
@@ -14,6 +15,7 @@ mod finding;
 mod fix;
 mod git;
 mod help;
+mod init;
 mod nesting;
 mod options;
 mod output;
@@ -27,6 +29,7 @@ mod silence;
 mod source;
 mod test_code;
 mod test_files;
+mod watch;
 
 use std::process::ExitCode;
 
@@ -38,6 +41,8 @@ fn main() -> ExitCode {
         Command::Version => app::print_version(),
         Command::Explain(rule) => app::explain(rule),
         Command::Check(options) => app::run_on_large_stack(options),
+        Command::Completions(shell) => app::print_completions(shell),
+        Command::Init => app::init(),
     });
 
     match result {

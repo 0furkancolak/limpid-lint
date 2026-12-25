@@ -7,11 +7,12 @@ use crate::baseline::Baseline;
 use crate::check::{self, Origin, Target};
 use crate::checker::Checker;
 use crate::cli::{Action, CheckOptions};
-use crate::config::Level;
-use crate::output::{print, print_status};
+use crate::completions::Shell;
+use crate::config::{DEFAULT_FILE, Level};
+use crate::output::{Reading, print, print_status};
 use crate::report::{FileError, Report};
 use crate::rules::Rule;
-use crate::{diff, explain, fix, help, replace_file};
+use crate::{diff, explain, fix, help, init, replace_file, watch};
 
 /// Parsing recurses into nested code; the default 8 MiB is too little for generated files.
 /// The system only provides the pages that are really touched.
@@ -47,6 +48,10 @@ pub fn run_on_large_stack(options: CheckOptions) -> Result<Outcome, String> {
 }
 
 fn run(options: &CheckOptions) -> Result<Outcome, String> {
+    if options.action == Action::Watch {
+        return watch::run(options).map(|()| Outcome::Clean);
+    }
+
     // All settings are read first, so a broken file stops the run before anything is checked.
     let origin = Origin::open(&options.selection)?;
     let targets = check::load_targets(options, &origin)?;
@@ -55,24 +60,29 @@ fn run(options: &CheckOptions) -> Result<Outcome, String> {
         Action::Diff => return show_fixes(&origin, &targets),
         Action::WriteBaseline(path) => return write_baseline(Baseline::create(path)?, &origin, &targets),
         Action::Fix => apply_fixes(&origin, &targets),
-        Action::Report | Action::Stats => {}
+        Action::Report | Action::Stats | Action::Watch => {}
     }
-    check_and_print(options, &origin, &targets, baseline)
+    Ok(check_and_print(options, &origin, &targets, baseline)?.outcome)
 }
 
-fn baseline(options: &CheckOptions) -> Result<Option<Baseline>, String> {
+pub fn baseline(options: &CheckOptions) -> Result<Option<Baseline>, String> {
     options.baseline.as_deref().map(Baseline::load).transpose()
 }
 
-fn check_and_print(
+pub struct Printed {
+    pub outcome: Outcome,
+    pub reading: Reading,
+}
+
+pub fn check_and_print(
     options: &CheckOptions,
     origin: &Origin,
     targets: &[Target],
     mut baseline: Option<Baseline>,
-) -> Result<Outcome, String> {
+) -> Result<Printed, String> {
     check::announce_settings(targets);
     let report = check::check_targets(targets, &origin.reader, baseline.as_mut());
-    print(|output| match options.action {
+    let reading = print(|output| match options.action {
         Action::Stats => report.write_stats(output),
         _ => report.write(output, options.format),
     })?;
@@ -80,7 +90,7 @@ fn check_and_print(
     if let Some(baseline) = baseline {
         print_baseline_summary(&report, &baseline);
     }
-    Ok(outcome(&report))
+    Ok(Printed { outcome: outcome(&report), reading })
 }
 
 fn print_summary(report: &Report) {
@@ -203,4 +213,14 @@ pub fn print_version() -> Result<Outcome, String> {
     use std::io::Write;
     let version = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
     print(|output| writeln!(output, "{version}")).map(|_| Outcome::Clean)
+}
+
+pub fn print_completions(shell: Shell) -> Result<Outcome, String> {
+    print(|output| shell.write_script(output)).map(|_| Outcome::Clean)
+}
+
+pub fn init() -> Result<Outcome, String> {
+    init::create_settings(".".as_ref())?;
+    print_status(format_args!("{DEFAULT_FILE} written"));
+    Ok(Outcome::Clean)
 }

@@ -30,7 +30,7 @@ Sayı `max` değerini aşınca bulgu yazılır.
 
 ## Kurulum
 
-Paketten: bir sürüm yayımlandığında macOS (Apple Silicon) veya Linux (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. macOS programı henüz Apple sertifikasıyla imzalı değildir; macOS indirilen kopyayı engellerse şu komutla izin verebilirsiniz:
+Paketten: bir sürüm yayımlandığında macOS (Apple Silicon) veya Linux (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. Apple imzası olmayan bir kopyayı macOS engeller; indirdiğiniz dosyaya güveniyorsanız şu komutla izin verebilirsiniz:
 
 ```sh
 xattr -d com.apple.quarantine limpid-lint

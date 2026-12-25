@@ -19,7 +19,7 @@ A small command-line tool that finds hard-to-read Rust patterns. It parses the c
 
 ## Installation
 
-Once a version is published, you can download a package for macOS (Apple Silicon) or Linux (x86-64) from the [Releases](https://github.com/0furkancolak/limpid-lint/releases) page, unpack it and put `limpid-lint` into a directory in your `PATH`. The macOS program is not signed with an Apple certificate yet, so macOS blocks a downloaded copy until you allow it:
+Once a version is published, you can download a package for macOS (Apple Silicon) or Linux (x86-64) from the [Releases](https://github.com/0furkancolak/limpid-lint/releases) page, unpack it and put `limpid-lint` into a directory in your `PATH`. macOS blocks a copy without an Apple signature. If you trust the file, you can allow it:
 
 ```sh
 xattr -d com.apple.quarantine limpid-lint

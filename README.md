@@ -1,4 +1,8 @@
+<p align="center"><img src="assets/logo/logo.svg" width="128" alt="limpid-lint logosu"></p>
+
 # limpid-lint
+
+[English](README.en.md)
 
 Okunaksız Rust kalıplarını bulan küçük bir komut satırı aracıdır. Kodu `syn` ile çözümler; her bulgu için dosyayı, satırı, kuralın adını ve kısa bir öneriyi yazar. Clippy'nin zaten yaptığı kontrolleri tekrarlamaz.
 
@@ -24,15 +28,23 @@ Aşağıdaki kurallar yalnızca ayar dosyasında adı geçince çalışır (`[ru
 
 Sayı `max` değerini aşınca bulgu yazılır.
 
-## Çalıştırma
+## Kurulum
 
-Aracı bu klasörden kurabilirsiniz:
+Paketten: bir sürüm yayımlandığında macOS (Apple Silicon) veya Linux (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. macOS programı henüz Apple sertifikasıyla imzalı değildir; macOS indirilen kopyayı engellerse şu komutla izin verebilirsiniz:
 
 ```sh
-cargo install --path .
+xattr -d com.apple.quarantine limpid-lint
 ```
 
-Sonra bir projenin içinde çalıştırabilirsiniz. Yol verilmezse bulunulan klasör taranır:
+Kaynaktan: kararlı bir Rust sürümü gerekir. Bu reponun klasöründe şu komutu çalıştırabilirsiniz:
+
+```sh
+cargo install --path . --locked
+```
+
+## Çalıştırma
+
+Aracı bir projenin içinde çalıştırabilirsiniz. Yol verilmezse bulunulan klasör taranır:
 
 ```console
 $ limpid-lint
@@ -258,3 +270,7 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - GitHub açıklamaları gerçek bir Actions çalışmasında denenmedi, yalnızca yazılan metin test edildi.
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
 - Araç Linux'ta denendi. macOS'a özgü kod içermez, ancak macOS'ta denenmedi.
+
+## Lisans
+
+[MIT](LICENSE). Programın içindeki kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Değişiklikler [CHANGELOG.md](CHANGELOG.md) içinde yazılır.

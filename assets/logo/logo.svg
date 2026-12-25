@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="limpid-lint">
+  <!-- A clear drop of water; the code seen through it is easy to read. -->
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4cc9e8"/>
+      <stop offset="1" stop-color="#0f6fc4"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#water)" d="M512 40C596 218 868 384 868 628A356 356 0 0 1 156 628C156 384 428 218 512 40Z"/>
+  <g fill="none" stroke-width="80" stroke-linecap="round">
+    <path stroke="#ffffff" d="M352 496H560"/>
+    <path stroke="#ffd45e" d="M456 636H704"/>
+    <path stroke="#ffffff" d="M352 776H592"/>
+  </g>
+</svg>

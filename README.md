@@ -266,7 +266,7 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `--baseline` listesi yalnızca verilen yollardaki dosyaları değerlendirir; silinen dosyaların eski kayıtları listede kalır ve bildirilmez.
 - SARIF çıktısı resmi şemaya karşı doğrulandı, ancak GitHub kod taramasına yüklenerek denenmedi.
 - Tamamlama betikleri Linux'ta bash 5.2, zsh ve fish ile, macOS'ta sistemle gelen bash 3.2 ve zsh 5.9 ile denendi. fish macOS'ta denenmedi.
-- `--changed` ve `--since` başka bir reponun yolunu kabul etmez. `--since` git'e eklenmemiş dosyaları görmez.
+- `--changed` ve `--since` başka bir reponun yolunu kabul etmez. `--since` git'e eklenmemiş dosyaları görmez. Diskte olmayan bir yol git'in index'inde veya karşılaştırılan değişikliklerde (örneğin silinmiş olarak) varsa hata sayılmaz, yoksa çıkış kodu 2 olur.
 - GitHub açıklamaları gerçek bir Actions çalışmasında denenmedi, yalnızca yazılan metin test edildi.
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
 - Dosya adları bayt bayt karşılaştırılır. macOS'ta `ç`, `ş`, `ü` gibi harfler bir dosya adında iki parçalı (NFD) durabilir; böyle bir ad `exclude`, `paths` ve `.gitignore` içindeki tek parçalı (NFC) yazımla eşleşmez, `--since` ile `--baseline` birlikte kullanıldığında da eski bulgular yeni görünür. Bu dosyalar yine de kontrol edilir.

@@ -52,6 +52,10 @@ pub fn changed_rust_files(
     changes: &Changes,
 ) -> Result<Discovery, String> {
     let mut discovery = Discovery::default();
+    if !changes.know(path)? {
+        discovery.add_error(path, "neither on disk nor known to git");
+        return Ok(discovery);
+    }
     let repository = &changes.repository;
     for relative in changes.files(path)? {
         let is_skipped = relative.ancestors().skip(1).any(|directory| {

@@ -96,16 +96,31 @@ impl Changes {
 
     /// Changed files below `path`, relative to the root of the repository.
     pub fn files(&self, path: &Path) -> Result<Vec<PathBuf>, String> {
-        let compared_with = match &self.comparison {
-            Comparison::Staged => "--cached",
-            Comparison::Since(commit) => commit,
-        };
         let options = "--literal-pathspecs diff --raw -z --no-abbrev --no-renames --no-ext-diff";
         let mut arguments: Vec<&OsStr> = options.split(' ').map(OsStr::new).collect();
-        arguments.extend(["--diff-filter=ACMT", compared_with, "--"].map(OsStr::new));
+        arguments.extend(["--diff-filter=ACMT", self.compared_with(), "--"].map(OsStr::new));
         let path = name_on_disk(path);
         arguments.push(path.as_os_str());
         Ok(regular_files(&run_git(&arguments)?))
+    }
+
+    /// Whether `path` is on disk, in the index or among the compared files. A deleted path is known,
+    /// a misspelled one is not.
+    pub fn know(&self, path: &Path) -> Result<bool, String> {
+        if path.symlink_metadata().is_ok() {
+            return Ok(true);
+        }
+        let list_index = ["--literal-pathspecs", "ls-files", "--cached", "--"];
+        let list_differences =
+            ["--literal-pathspecs", "diff", "--name-only", "--no-ext-diff", self.compared_with(), "--"];
+        Ok(lists_any(&list_index, path)? || lists_any(&list_differences, path)?)
+    }
+
+    fn compared_with(&self) -> &str {
+        match &self.comparison {
+            Comparison::Staged => "--cached",
+            Comparison::Since(commit) => commit,
+        }
     }
 }
 
@@ -130,6 +145,13 @@ fn regular_files(raw_diff: &str) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+/// Whether a git command that lists files finds any below `path`.
+fn lists_any(command: &[&str], path: &Path) -> Result<bool, String> {
+    let mut arguments: Vec<&OsStr> = command.iter().map(OsStr::new).collect();
+    arguments.push(path.as_os_str());
+    Ok(!run_git(&arguments)?.is_empty())
 }
 
 fn run_git_line(arguments: &[&str]) -> Result<String, String> {

@@ -165,3 +165,38 @@ fn a_staged_link_that_leaves_the_repository_is_skipped() {
     git(&directory, &["add", "-A"]);
     assert_eq!(run(&directory, &["--changed", "outside.rs"]).status.code(), Some(CLEAN));
 }
+
+/// A misspelled path must not make a check in CI pass.
+#[test]
+fn a_path_unknown_to_disk_and_git_is_an_error() {
+    let directory = repository("changed_missing_path");
+    write(&directory, "found.rs", GOOD);
+    commit(&directory);
+    write(&directory, "found.rs", PROBLEM);
+    git(&directory, &["add", "-A"]);
+
+    for selection in [&["--changed"][..], &["--since", "HEAD"]] {
+        let output = run(&directory, &[selection, &["found.rs", "missing"]].concat());
+        assert_eq!(output.status.code(), Some(FAILED), "{selection:?}");
+        assert!(stderr(&output).contains("error: missing: "), "{}", stderr(&output));
+        assert_eq!(reported_files(&output), ["found.rs"]);
+    }
+}
+
+#[test]
+fn a_deleted_path_that_git_still_knows_is_clean() {
+    let directory = repository("changed_deleted_path");
+    for name in ["staged/a.rs", "unstaged/a.rs"] {
+        write(&directory, name, PROBLEM);
+    }
+    commit(&directory);
+    git(&directory, &["rm", "-rq", "staged"]);
+    std::fs::remove_dir_all(directory.join("unstaged")).unwrap();
+
+    for selection in [&["--changed"][..], &["--since", "HEAD"]] {
+        for path in ["staged", "staged/a.rs", "unstaged", "unstaged/a.rs"] {
+            let output = run(&directory, &[selection, &[path]].concat());
+            assert_eq!(output.status.code(), Some(CLEAN), "{selection:?} {path}: {}", stderr(&output));
+        }
+    }
+}

@@ -1,4 +1,3 @@
-use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -261,6 +260,6 @@ fn a_closed_stderr_does_not_change_the_exit_code() {
 #[test]
 fn a_full_stderr_does_not_change_the_exit_code() {
     assert_exit_codes_without_stderr("full_stderr", || {
-        fs::File::options().write(true).open("/dev/full").unwrap().into()
+        std::fs::File::options().write(true).open("/dev/full").unwrap().into()
     });
 }

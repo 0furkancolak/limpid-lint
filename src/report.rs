@@ -1,12 +1,16 @@
 //! Prints the result for people, for programs and for GitHub Actions.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::config::Level;
 use crate::finding::Finding;
+use pretty::Colors;
+
+mod pretty;
+mod sarif;
 
 #[cfg(test)]
 mod tests;
@@ -16,20 +20,27 @@ const MAX_CODE_LENGTH: usize = 400;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Format {
+    /// [`Format::Pretty`] at a terminal, [`Format::Text`] in a pipe or a file.
     #[default]
+    Auto,
     Text,
     Json,
     Github,
+    Sarif,
+    Pretty,
 }
 
 impl Format {
-    const ALL: [Self; 3] = [Self::Text, Self::Json, Self::Github];
+    const ALL: [Self; 6] = [Self::Auto, Self::Text, Self::Json, Self::Github, Self::Sarif, Self::Pretty];
 
     fn name(self) -> &'static str {
         match self {
+            Self::Auto => "auto",
             Self::Text => "text",
             Self::Json => "json",
             Self::Github => "github",
+            Self::Sarif => "sarif",
+            Self::Pretty => "pretty",
         }
     }
 
@@ -72,10 +83,14 @@ pub struct FileError {
 
 impl Report {
     pub fn write(&self, output: &mut impl Write, format: Format) -> io::Result<()> {
+        let is_terminal = io::stdout().is_terminal();
         match format {
-            Format::Text => self.write_text(output),
+            Format::Auto if is_terminal => pretty::write(self, output, colors()),
+            Format::Auto | Format::Text => self.write_text(output),
             Format::Json => self.write_json(output),
             Format::Github => self.write_github(output),
+            Format::Sarif => sarif::write(self, output),
+            Format::Pretty => pretty::write(self, output, if is_terminal { colors() } else { Colors::Off }),
         }
     }
 
@@ -118,6 +133,12 @@ impl Report {
         }
         Ok(())
     }
+}
+
+/// <https://no-color.org>
+fn colors() -> Colors {
+    let is_refused = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+    if is_refused { Colors::Off } else { Colors::On }
 }
 
 /// Without this, a line break in a file name could start a workflow command of its own.

@@ -57,3 +57,36 @@ fn text_is_the_default_and_unknown_formats_are_refused() {
     assert_eq!(refused.status.code(), Some(FAILED));
     assert!(stderr(&refused).contains("text, json, github"));
 }
+
+#[test]
+fn sarif_describes_rules_results_and_failures() {
+    let directory = workspace("sarif");
+    write(&directory, "limpid-lint.toml", "[rules.positional-bool]\nlevel = \"warn\"\n");
+    write(&directory, "src/a b.rs", "fn a() {\n    b.2;\n    draw(1, true);\n}\n");
+    write(&directory, "broken.rs", "fn a( {\n");
+
+    let output = run(&directory, &["--format", "sarif"]);
+
+    let report: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["version"], "2.1.0");
+    let run = &report["runs"][0];
+    assert_eq!(run["tool"]["driver"]["rules"].as_array().unwrap().len(), 12);
+    let results = run["results"].as_array().unwrap();
+    let levels: Vec<_> = results.iter().map(|result| result["level"].as_str().unwrap()).collect();
+    assert_eq!(levels, ["error", "warning"]);
+    let location = &results[0]["locations"][0]["physicalLocation"];
+    assert_eq!(location["artifactLocation"]["uri"], "src/a%20b.rs");
+    let region = json!({"startLine": 2, "startColumn": 7, "endLine": 2, "endColumn": 8});
+    assert_eq!(location["region"], region);
+    assert_eq!(run["invocations"][0]["executionSuccessful"], false);
+    assert_eq!(output.status.code(), Some(FAILED));
+}
+
+#[test]
+fn pretty_shows_the_source_line_without_colors_in_a_pipe() {
+    let directory = workspace("pretty");
+    write(&directory, "a.rs", "fn a() { b.2; }\n");
+    let report = stdout(&run(&directory, &["--format", "pretty"]));
+    assert!(report.starts_with("error[magic-index]: tuple field"), "{report}");
+    assert!(report.contains(" --> a.rs:1:12\n  |\n1 | fn a() { b.2; }\n  |            ^\n"), "{report}");
+}

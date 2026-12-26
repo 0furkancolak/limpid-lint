@@ -110,7 +110,7 @@ limpid-lint --baseline limpid-baseline.json
 - `--watch` her değişiklikten sonra bütün dosyaları yeniden denetler.
 - SARIF çıktısı resmi şemaya karşı doğrulandı ama GitHub'a hiç yüklenmedi. Açıklamalar gerçek bir Actions çalışmasında denenmedi.
 - Dosya adları bayt bayt karşılaştırılır. macOS'ta `ç`, `ş`, `ü` gibi harfler içeren adlarda bu fark yaratabilir.
-- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi.
+- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
 
 Her kuralın neyi dışarıda bıraktığı [tam listededir](docs/usage.tr.md#sınırlar). Kılavuzda [Clippy ile karşılaştırma](docs/usage.tr.md#clippy-ile-karşılaştırma) da bulunur.
 

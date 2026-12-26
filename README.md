@@ -110,7 +110,7 @@ limpid-lint --baseline limpid-baseline.json
 - `--watch` checks all files again after every change.
 - SARIF output was checked against the official schema but never uploaded to GitHub. The annotations were not tried in a real Actions run.
 - File names are compared byte by byte, which matters on macOS for names with accents.
-- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub. The Intel half of the Mac package ran with Rosetta, not on a real Intel Mac.
+- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
 
 The [full list](docs/usage.md#limits) says what each rule leaves out. The reference also has the [comparison with Clippy](docs/usage.md#comparison-with-clippy).
 

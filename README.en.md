@@ -32,6 +32,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install limpid-lint
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/limpid-lint/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 You can also download a package for macOS (Apple Silicon and Intel), Linux (x86-64) or Windows (x86-64) from the [Releases](https://github.com/0furkancolak/limpid-lint/releases) page, unpack it and put `limpid-lint` into a directory in your `PATH`. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 To build it from source you need a stable Rust toolchain. In a copy of this repository:
@@ -78,4 +80,4 @@ The Turkish README has the full list, all settings and the comparison with Clipp
 
 ## License
 
-[MIT](LICENSE). The licenses of the libraries in the program are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+[Apache-2.0](LICENSE). The licenses of the libraries in the program are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

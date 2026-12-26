@@ -43,6 +43,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install limpid-lint
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/limpid-lint/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 Paketten: macOS (Apple Silicon ve Intel), Linux (x86-64) veya Windows (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 Kaynaktan: kararlı bir Rust sürümü gerekir. Bu reponun klasöründe şu komutu çalıştırabilirsiniz:
@@ -285,4 +287,4 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 
 ## Lisans
 
-[MIT](LICENSE). Programın içindeki kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Değişiklikler [CHANGELOG.md](CHANGELOG.md) içinde yazılır.
+[Apache-2.0](LICENSE). Programın içindeki kütüphanelerin lisansları [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasındadır. Değişiklikler [CHANGELOG.md](CHANGELOG.md) içinde yazılır.

@@ -7,6 +7,7 @@ use ignore::{DirEntry, WalkBuilder};
 
 use crate::git::Changes;
 use crate::path_patterns::PathPatterns;
+use crate::paths;
 use crate::report::FileError;
 
 #[cfg(test)]
@@ -35,7 +36,7 @@ pub enum GitIgnored {
 
 pub fn rust_files(path: &Path, exclusions: &PathPatterns, git_ignored: GitIgnored) -> Discovery {
     let mut discovery = Discovery::default();
-    match path.canonicalize() {
+    match paths::canonicalize(path) {
         Ok(absolute) if absolute.is_dir() => discovery.add_directory(path, &absolute, git_ignored),
         // A file named by the user is checked whatever its extension is.
         Ok(absolute) => discovery.add_file(path, absolute),

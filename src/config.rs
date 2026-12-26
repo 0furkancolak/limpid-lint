@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::discover::GitIgnored;
+use crate::paths;
 use crate::rules::{Activation, Rule, RuleOptions};
 use crate::source;
 
@@ -144,7 +145,7 @@ impl RuleSettings {
 /// This way a project's own settings apply wherever the program is started from.
 pub fn find_file(checked_path: &Path) -> Option<PathBuf> {
     // A path that does not exist is reported when its files are searched.
-    let absolute = checked_path.canonicalize().or_else(|_| std::path::absolute(checked_path)).ok()?;
+    let absolute = paths::canonicalize(checked_path).or_else(|_| std::path::absolute(checked_path)).ok()?;
     absolute.ancestors().map(|directory| directory.join(DEFAULT_FILE)).find(|file| is_present(file))
 }
 

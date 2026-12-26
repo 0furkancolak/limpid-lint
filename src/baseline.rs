@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::paths;
 use crate::replace_file;
 use crate::report::ReportedFinding;
 use crate::source;
@@ -73,7 +74,8 @@ impl Baseline {
     fn empty(path: &Path) -> Result<Self, String> {
         let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
         let directory = parent.unwrap_or(Path::new("."));
-        let root = directory.canonicalize().map_err(|error| format!("{}: {error}", directory.display()))?;
+        let root =
+            paths::canonicalize(directory).map_err(|error| format!("{}: {error}", directory.display()))?;
         Ok(Self { path: path.to_owned(), root, known: BTreeMap::new(), checked_files: BTreeSet::new() })
     }
 
@@ -126,7 +128,7 @@ impl Baseline {
     }
 
     fn relative_name(&self, file: &Path) -> String {
-        file.strip_prefix(&self.root).unwrap_or(file).to_string_lossy().into_owned()
+        paths::with_slashes(file.strip_prefix(&self.root).unwrap_or(file))
     }
 }
 

@@ -79,6 +79,11 @@ fn uri(path: &Path) -> String {
         if !uri.is_empty() {
             uri.push('/');
         }
+        // The colon of a drive such as `C:` stays as it is.
+        if let Component::Prefix(drive) = component {
+            uri.push_str(&drive.as_os_str().to_string_lossy());
+            continue;
+        }
         uri.push_str(&percent_encoded(component.as_os_str().as_encoded_bytes()));
     }
     uri

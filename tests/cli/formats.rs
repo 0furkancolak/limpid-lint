@@ -33,15 +33,18 @@ fn json_without_findings_is_still_a_document() {
 #[test]
 fn github_annotations_are_escaped() {
     let directory = workspace("github");
-    write(&directory, "a,b:100%.rs", "fn a() { b.2; }\n");
+    // A colon cannot be part of a file name on Windows.
+    let (name, escaped) =
+        if cfg!(windows) { ("a,b 100%.rs", "a%2Cb 100%25.rs") } else { ("a,b:100%.rs", "a%2Cb%3A100%25.rs") };
+    write(&directory, name, "fn a() { b.2; }\n");
     write(&directory, "broken.rs", "fn a( {\n");
 
     let output = run(&directory, &["--format", "github"]);
 
     let report = stdout(&output);
     let expected =
-        "::warning file=a%2Cb%3A100%25.rs,line=1,col=12,title=limpid-lint magic-index::tuple field `.2`";
-    assert!(report.starts_with(expected), "{report}");
+        format!("::warning file={escaped},line=1,col=12,title=limpid-lint magic-index::tuple field `.2`");
+    assert!(report.starts_with(&expected), "{report}");
     assert!(report.contains("::error file=broken.rs,title=limpid-lint::line 1: "), "{report}");
     assert_eq!(output.status.code(), Some(FAILED));
 }

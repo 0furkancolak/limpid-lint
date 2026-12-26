@@ -30,11 +30,20 @@ Sayı `max` değerini aşınca bulgu yazılır.
 
 ## Kurulum
 
-Paketten: bir sürüm yayımlandığında macOS (Apple Silicon) veya Linux (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. Apple imzası olmayan bir kopyayı macOS engeller; indirdiğiniz dosyaya güveniyorsanız şu komutla izin verebilirsiniz:
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
 
 ```sh
-xattr -d com.apple.quarantine limpid-lint
+brew install 0furkancolak/tap/limpid-lint
 ```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install limpid-lint
+```
+
+Paketten: macOS (Apple Silicon ve Intel), Linux (x86-64) veya Windows (x86-64) paketini [Releases](https://github.com/0furkancolak/limpid-lint/releases) sayfasından indirip açabilir, `limpid-lint` programını `PATH` içindeki bir klasöre koyabilirsiniz. Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 Kaynaktan: kararlı bir Rust sürümü gerekir. Bu reponun klasöründe şu komutu çalıştırabilirsiniz:
 
@@ -271,7 +280,8 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
 - Dosya adları bayt bayt karşılaştırılır. macOS'ta `ç`, `ş`, `ü` gibi harfler bir dosya adında iki parçalı (NFD) durabilir; böyle bir ad `exclude`, `paths` ve `.gitignore` içindeki tek parçalı (NFC) yazımla eşleşmez, `--since` ile `--baseline` birlikte kullanıldığında da eski bulgular yeni görünür. Bu dosyalar yine de kontrol edilir.
 - `--fix` dosyayı yenisiyle değiştirir; izinler korunur, Finder etiketleri gibi ek öznitelikler korunmaz.
-- Araç Linux'ta ve macOS 27.3'te (Apple M4) kaynaktan derlenerek denendi. macOS'ta testler, bütün çıktı biçimleri, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch` ve exFAT disk üzerinde tarama çalıştırıldı. `cargo install` geçici bir klasöre yapılarak denendi. İndirilen imzalı paket macOS'ta denenmedi, hız ayrıca ölçülmedi.
+- Araç Linux'ta ve macOS 27.3'te (Apple M4) kaynaktan derlenerek denendi. macOS'ta testler, bütün çıktı biçimleri, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch` ve exFAT disk üzerinde tarama çalıştırıldı. `cargo install` geçici bir klasöre yapılarak denendi. Hız ayrıca ölçülmedi. Mac paketinin Intel bölümü Rosetta ile denendi, gerçek bir Intel Mac'te denenmedi.
+- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, araç orada elle kullanılmadı. Raporlardaki yollar `\` ile yazılır; `--baseline` dosyasında, SARIF çıktısında ve `--diff` yamasında ise her sistemde `/` kullanılır. PowerShell için tamamlama betiği yoktur.
 
 ## Lisans
 

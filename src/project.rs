@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{self, Config, RuleTable};
 use crate::path_patterns::PathPatterns;
+use crate::paths;
 
 pub struct Project {
     /// `None` when there is no settings file and the defaults apply.
@@ -24,7 +25,7 @@ impl Project {
         // `--config` may be shared by several projects, so there they start from the current one.
         let project = config_file.as_deref().filter(|_| shared_config.is_none()).and_then(Path::parent);
         let root = project.unwrap_or(Path::new("."));
-        let root = root.canonicalize().map_err(|error| format!("{}: {error}", root.display()))?;
+        let root = paths::canonicalize(root).map_err(|error| format!("{}: {error}", root.display()))?;
 
         let exclusions = PathPatterns::new(&root, &config.exclude)?;
         let mut overrides = Vec::new();

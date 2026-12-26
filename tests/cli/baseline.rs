@@ -2,7 +2,9 @@
 
 use std::fs;
 
-use crate::workspace::{CLEAN, FAILED, FINDINGS, git, reported_files, run, stderr, stdout, workspace, write};
+use crate::workspace::{
+    CLEAN, FAILED, FINDINGS, git, reported_files, run, shown, stderr, stdout, workspace, write,
+};
 
 #[test]
 fn only_new_findings_are_reported() {
@@ -11,11 +13,14 @@ fn only_new_findings_are_reported() {
     let written = run(&directory, &["--write-baseline", "known.json"]);
     assert_eq!(written.status.code(), Some(CLEAN), "{}", stderr(&written));
     assert_eq!(run(&directory, &[]).status.code(), Some(FINDINGS));
+    // The file is shared between systems, so its paths look the same everywhere.
+    let accepted = fs::read_to_string(directory.join("known.json")).unwrap();
+    assert!(accepted.contains("\"src/a.rs\""), "{accepted}");
 
     // The known finding moves down, and a new one appears.
     write(&directory, "src/a.rs", "fn new() {\n    c.3;\n}\nfn a() {\n    b.2;\n}\n");
     let output = run(&directory, &["--baseline", "known.json"]);
-    assert!(stdout(&output).starts_with("src/a.rs:2:7: magic-index"), "{}", stdout(&output));
+    assert!(stdout(&output).starts_with(&shown("src/a.rs:2:7: magic-index")), "{}", stdout(&output));
     assert_eq!(stdout(&output).lines().count(), 1);
     assert!(stderr(&output).contains("1 known findings hidden"), "{}", stderr(&output));
     assert_eq!(output.status.code(), Some(FINDINGS));

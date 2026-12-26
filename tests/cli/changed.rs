@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::workspace::{
-    CLEAN, FAILED, FINDINGS, PROGRAM, git, reported_files, run, stderr, stdout, workspace, write,
+    CLEAN, FAILED, FINDINGS, PROGRAM, git, reported_files, run, shown, stderr, stdout, workspace, write,
 };
 
 const PROBLEM: &str = "fn a() { b.2; }\n";
@@ -71,7 +71,7 @@ fn settings_and_test_modules_apply_to_staged_files() {
     let output = run(&directory, &["--changed"]);
 
     assert_eq!(stdout(&output), "");
-    assert!(stderr(&output).contains("src/huge.rs: larger than"), "{}", stderr(&output));
+    assert!(stderr(&output).contains(&shown("src/huge.rs: larger than")), "{}", stderr(&output));
     assert_eq!(output.status.code(), Some(FAILED));
 }
 
@@ -105,11 +105,11 @@ fn outside_a_repository_is_an_error() {
     assert!(stderr(&output).contains("git"), "{}", stderr(&output));
 }
 
-#[cfg(unix)]
 #[test]
 fn a_real_pre_commit_hook_blocks_the_commit() {
     let directory = repository("hook");
     write(&directory, ".git/hooks/pre-commit", format!("#!/bin/sh\nexec '{PROGRAM}' --changed\n"));
+    #[cfg(unix)]
     make_executable(&directory.join(".git/hooks/pre-commit"));
     write(&directory, "a.rs", PROBLEM);
     write(&directory, "b.rs", GOOD);

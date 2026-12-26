@@ -19,11 +19,20 @@ A small command-line tool that finds hard-to-read Rust patterns. It parses the c
 
 ## Installation
 
-Once a version is published, you can download a package for macOS (Apple Silicon) or Linux (x86-64) from the [Releases](https://github.com/0furkancolak/limpid-lint/releases) page, unpack it and put `limpid-lint` into a directory in your `PATH`. macOS blocks a copy without an Apple signature. If you trust the file, you can allow it:
+**macOS and Linux**, with [Homebrew](https://brew.sh). The Mac package runs on Apple Silicon and Intel:
 
 ```sh
-xattr -d com.apple.quarantine limpid-lint
+brew install 0furkancolak/tap/limpid-lint
 ```
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install limpid-lint
+```
+
+You can also download a package for macOS (Apple Silicon and Intel), Linux (x86-64) or Windows (x86-64) from the [Releases](https://github.com/0furkancolak/limpid-lint/releases) page, unpack it and put `limpid-lint` into a directory in your `PATH`. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 To build it from source you need a stable Rust toolchain. In a copy of this repository:
 
@@ -62,7 +71,8 @@ draw(3, true); // limpid-lint: allow(positional-bool)
 - Macro definitions and macros with their own syntax are not checked.
 - `--fix` only removes silencing comments without effect.
 - File names are compared byte by byte. A name with decomposed accents (NFD), as macOS can store it, does not match the composed (NFC) spelling in `exclude`, `paths` or `.gitignore`, and its known findings look new when `--since` and `--baseline` are combined.
-- The tool was tested on Linux and, built from source, on macOS 27.3 (Apple M4): the tests, every output format, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch`, a scan on an exFAT disk, `cargo install` into a temporary directory, and completions in bash 3.2 and zsh 5.9. Not tried on macOS: a downloaded signed package and fish completions. The speed was not measured there.
+- The tool was tested on Linux and, built from source, on macOS 27.3 (Apple M4): the tests, every output format, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch`, a scan on an exFAT disk, `cargo install` into a temporary directory, and completions in bash 3.2 and zsh 5.9. Not tried on macOS: fish completions. The speed was not measured there. The Intel half of the Mac package was tried with Rosetta, not on a real Intel Mac.
+- On Windows the tests run on a Windows Server 2022 machine of GitHub, but nobody has used the tool there by hand. Reports show paths with `\`, while the `--baseline` file, SARIF and the `--diff` patch use `/` on every system. There is no completion script for PowerShell.
 
 The Turkish README has the full list, all settings and the comparison with Clippy.
 

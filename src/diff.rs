@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use crate::fix::{Change, Line};
+use crate::paths;
 
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,7 @@ mod tests;
 const CONTEXT: usize = 3;
 
 pub fn write(output: &mut impl Write, path: &Path, lines: &[Line<'_>]) -> io::Result<()> {
-    writeln!(output, "--- a/{0}\n+++ b/{0}", path.display())?;
+    writeln!(output, "--- a/{0}\n+++ b/{0}", paths::with_slashes(path))?;
     let mut deleted_before = 0;
     let mut position = 0;
     for hunk in hunks(lines) {

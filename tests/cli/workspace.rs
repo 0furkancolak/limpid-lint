@@ -52,7 +52,14 @@ pub fn git(directory: &Path, arguments: &[&str]) {
     assert!(output.status.success(), "git {arguments:?}: {}", stderr(&output));
 }
 
-/// The file names of all findings, in the order they were reported.
+/// `path`, which is written with `/`, as the program shows it on this system.
+pub fn shown(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
+/// The file names of all findings with `/` between directories, in the order they were reported.
 pub fn reported_files(output: &Output) -> Vec<String> {
-    stdout(output).lines().filter_map(|line| line.split(':').next().map(str::to_owned)).collect()
+    let report = stdout(output);
+    let names = report.lines().filter_map(|line| line.split(':').next());
+    names.map(|name| name.replace(std::path::MAIN_SEPARATOR, "/")).collect()
 }

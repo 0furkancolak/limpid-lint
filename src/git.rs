@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::paths;
 use crate::source;
 
 #[cfg(test)]
@@ -24,10 +25,10 @@ impl Repository {
     /// Opens the repository that contains the current directory.
     pub fn open() -> Result<Self, String> {
         let root = PathBuf::from(run_git_line(&["rev-parse", "--show-toplevel"])?);
-        let current_directory = std::env::current_dir().and_then(|directory| directory.canonicalize());
+        let current_directory = std::env::current_dir().and_then(|directory| paths::canonicalize(&directory));
         let current_directory =
             current_directory.map_err(|error| format!("cannot find the current directory: {error}"))?;
-        let root = root.canonicalize().map_err(|error| format!("{}: {error}", root.display()))?;
+        let root = paths::canonicalize(&root).map_err(|error| format!("{}: {error}", root.display()))?;
         Ok(Self { root, current_directory })
     }
 
@@ -42,11 +43,10 @@ impl Repository {
     /// The staged content of a file, with the same limits as a file on disk.
     pub fn read(&self, absolute: &Path) -> Result<String, String> {
         let relative = absolute.strip_prefix(&self.root).map_err(|_| "not in the repository".to_owned())?;
-        let mut object = OsStr::new(":").to_owned();
-        object.push(relative);
+        let object = format!(":{}", paths::with_slashes(relative));
 
         let mut child = Command::new("git")
-            .args([OsStr::new("cat-file"), OsStr::new("blob"), &object])
+            .args(["cat-file", "blob", &object])
             .current_dir(&self.root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -124,14 +124,14 @@ impl Changes {
     }
 }
 
-/// Git compares names exactly, but macOS also opens `src` as `SRC`; such a path would select
+/// Git compares names exactly, but macOS and Windows also open `src` as `SRC`; such a path would select
 /// nothing and look clean. A link stays as it is, because git knows only the link itself.
 fn name_on_disk(path: &Path) -> PathBuf {
     if path.is_symlink() {
         return path.to_owned();
     }
     // A staged file may be gone from the disk.
-    path.canonicalize().unwrap_or_else(|_| path.to_owned())
+    paths::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// Reads records of the form `:old-mode new-mode old-id new-id status`, NUL, path, NUL.
@@ -141,7 +141,8 @@ fn regular_files(raw_diff: &str) -> Vec<PathBuf> {
     while let (Some(description), Some(path)) = (fields.next(), fields.next()) {
         let new_mode = description.split(' ').nth(NEW_MODE_POSITION).unwrap_or_default();
         if FILE_MODES.contains(&new_mode) {
-            files.push(PathBuf::from(path));
+            // Git writes `/`; collecting the parts again gives the separator of this system.
+            files.push(Path::new(path).components().collect());
         }
     }
     files

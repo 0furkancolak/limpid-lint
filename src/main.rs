@@ -20,6 +20,7 @@ mod nesting;
 mod options;
 mod output;
 mod path_patterns;
+mod paths;
 mod project;
 mod reader;
 mod replace_file;

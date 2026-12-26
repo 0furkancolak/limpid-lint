@@ -1,9 +1,8 @@
 //! `--completions SHELL`.
 
-use std::path::Path;
-use std::process::Command;
-
-use crate::workspace::{CLEAN, FAILED, git, run, stderr, stdout, workspace, write};
+use crate::workspace::{CLEAN, FAILED, run, stdout, workspace};
+#[cfg(unix)]
+use crate::workspace::{git, stderr, write};
 
 #[test]
 fn every_shell_gets_a_script_with_all_options() {
@@ -19,12 +18,14 @@ fn every_shell_gets_a_script_with_all_options() {
 }
 
 /// What bash offers for the last of `words`.
-fn bash_completions(directory: &Path, words: &str) -> Vec<String> {
+#[cfg(unix)]
+fn bash_completions(directory: &std::path::Path, words: &str) -> Vec<String> {
     let script = format!(
         "source ./script && COMP_WORDS=({words}) && COMP_CWORD=$((${{#COMP_WORDS[@]}} - 1)) \
          && _limpid_lint && printf '%s\\n' \"${{COMPREPLY[@]}}\""
     );
-    let output = Command::new("bash").args(["-c", &script]).current_dir(directory).output().unwrap();
+    let output =
+        std::process::Command::new("bash").args(["-c", &script]).current_dir(directory).output().unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
     stdout(&output).split_whitespace().map(str::to_owned).collect()
 }

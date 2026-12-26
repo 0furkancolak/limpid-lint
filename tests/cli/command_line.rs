@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::workspace::{CLEAN, FAILED, FINDINGS, PROGRAM, git, run, stderr, stdout, workspace, write};
+use crate::workspace::{CLEAN, FAILED, FINDINGS, PROGRAM, git, run, shown, stderr, stdout, workspace, write};
 
 #[test]
 fn its_own_source_is_clean() {
@@ -22,8 +22,11 @@ fn reports_file_line_rule_and_suggestion() {
     let report = stdout(&output);
     let lines: Vec<&str> = report.lines().collect();
     let [first, second] = lines[..] else { panic!("{report}") };
-    assert!(first.starts_with("src/lib.rs:2:13: positional-bool: `draw` gets a bare true/false; pass"));
-    assert!(second.starts_with("src/lib.rs:3:7: magic-index: tuple field `.2` has no name; destructure"));
+    let first = first.strip_prefix(&shown("src/lib.rs")).unwrap();
+    assert!(first.starts_with(":2:13: positional-bool: `draw` gets a bare true/false; pass"));
+    assert!(
+        second.starts_with(&shown("src/lib.rs:3:7: magic-index: tuple field `.2` has no name; destructure"))
+    );
     assert!(stderr(&output).contains("2 files checked, 2 findings, 0 errors"));
 }
 
@@ -125,7 +128,7 @@ fn build_output_and_hidden_directories_are_skipped() {
     assert_eq!(run(&directory, &[]).status.code(), Some(CLEAN));
 
     write(&directory, "src/target/mod.rs", problem);
-    assert!(stdout(&run(&directory, &[])).starts_with("src/target/mod.rs:1:"));
+    assert!(stdout(&run(&directory, &[])).starts_with(&shown("src/target/mod.rs:1:")));
 }
 
 #[cfg(unix)]
@@ -174,7 +177,7 @@ fn indices_in_tests_are_reported_only_on_request() {
     write(&directory, "src/lib.rs", "fn a() { b.2; }\n#[cfg(test)]\nmod t {\n    fn b() { b.3; }\n}\n");
 
     let report = stdout(&run(&directory, &[]));
-    assert!(report.starts_with("src/lib.rs:1:"), "{report}");
+    assert!(report.starts_with(&shown("src/lib.rs:1:")), "{report}");
     assert_eq!(report.lines().count(), 1, "{report}");
 
     write(&directory, "limpid-lint.toml", "[rules.magic-index]\ninclude-tests = true\n");

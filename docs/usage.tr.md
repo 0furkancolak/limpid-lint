@@ -248,12 +248,8 @@ Testler `cargo test` ile çalışır. Testlerden biri aracı kendi kaynak kodund
 - `--watch` her değişiklikten sonra bütün dosyaları yeniden kontrol eder, sonuçları saklamaz. Yaklaşık 880 dosyalık bir denemede tam kontrol Linux'ta 6 saniye kadar sürdü.
 - `--watch` boyutu ve değişme zamanı aynı kalan bir değişikliği fark etmez.
 - `--baseline` listesi yalnızca verilen yollardaki dosyaları değerlendirir. Silinen dosyaların eski kayıtları listede kalır ve bildirilmez.
-- SARIF çıktısı resmi şemaya karşı doğrulandı, ancak GitHub kod taramasına yüklenerek denenmedi.
-- Tamamlama betikleri Linux'ta bash 5.2, zsh ve fish ile, macOS'ta sistemle gelen bash 3.2 ve zsh 5.9 ile denendi. fish macOS'ta denenmedi.
 - `--changed` ve `--since` başka bir reponun yolunu kabul etmez. `--since` git'e eklenmemiş dosyaları görmez. Diskte olmayan bir yol git'in index'inde veya karşılaştırılan değişikliklerde (örneğin silinmiş olarak) varsa hata sayılmaz, yoksa çıkış kodu 2 olur.
-- GitHub açıklamaları gerçek bir Actions çalışmasında denenmedi, yalnızca yazılan metin test edildi.
 - `target` dışında bir derleme klasörü kullanılıyorsa ve `.gitignore` içinde değilse içindeki `.rs` dosyaları da taranır.
 - Dosya adları bayt bayt karşılaştırılır. macOS'ta `ç`, `ş`, `ü` gibi harfler bir dosya adında iki parçalı (NFD) durabilir. Böyle bir ad `exclude`, `paths` ve `.gitignore` içindeki tek parçalı (NFC) yazımla eşleşmez, `--since` ile `--baseline` birlikte kullanıldığında da eski bulgular yeni görünür. Bu dosyalar yine de kontrol edilir.
 - `--fix` dosyayı yenisiyle değiştirir. İzinler korunur, Finder etiketleri gibi ek öznitelikler korunmaz.
-- Araç Linux'ta ve macOS 27.3'te (Apple M4) kaynaktan derlenerek denendi. macOS'ta testler, bütün çıktı biçimleri, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch` ve exFAT disk üzerinde tarama çalıştırıldı. `cargo install` geçici bir klasöre yapılarak denendi. Hız ayrıca ölçülmedi. Mac paketinin Intel bölümü yalnızca Rosetta ile açılıp sürümüne bakılarak denendi, gerçek bir Intel Mac'te kullanılmadı.
-- Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, araç orada elle kullanılmadı. Raporlardaki yollar `\` ile yazılır. `--baseline` dosyasında, SARIF çıktısında ve `--diff` yamasında ise her sistemde `/` kullanılır. PowerShell için tamamlama betiği yoktur.
+- Windows'ta raporlardaki yollar `\` ile yazılır. `--baseline` dosyasında, SARIF çıktısında ve `--diff` yamasında ise her sistemde `/` kullanılır. PowerShell için tamamlama betiği yoktur.

@@ -108,9 +108,7 @@ limpid-lint --baseline limpid-baseline.json
 - Makrodefinitionen und Makros mit eigener Syntax werden nicht geprüft.
 - `--fix` schreibt Ihren Code nicht um. Es entfernt nur Ausnahmekommentare ohne Wirkung.
 - `--watch` prüft nach jeder Änderung wieder alle Dateien.
-- Die SARIF-Ausgabe wurde gegen das offizielle Schema geprüft, aber nie zu GitHub hochgeladen. Die Anmerkungen wurden nicht in einem echten Actions-Lauf ausprobiert.
 - Dateinamen werden Byte für Byte verglichen. Unter macOS spielt das bei Namen mit Umlauten oder Akzenten eine Rolle.
-- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022. Der Intel-Teil des Mac-Pakets wurde nur mit Rosetta gestartet, nie auf einem echten Intel-Mac benutzt.
 
 Was jede Regel auslässt, steht in der [vollständigen Liste](docs/usage.md#limits). Die Referenz enthält auch den [Vergleich mit Clippy](docs/usage.md#comparison-with-clippy).
 

@@ -248,12 +248,8 @@ Some uses are not reported, on purpose, to avoid false alarms:
 - `--watch` checks all files again after every change and keeps no results. In a trial with about 880 files, a full check took around 6 seconds on Linux.
 - `--watch` does not notice a change that leaves the size and the time of change as they were.
 - A `--baseline` list is applied only to files in the given paths. Old entries of deleted files stay on the list and are not mentioned.
-- The SARIF output was validated against the official schema, but it was not tried by uploading it to GitHub code scanning.
-- The completion scripts were tried on Linux with bash 5.2, zsh and fish, and on macOS with the bash 3.2 and zsh 5.9 of the system. fish was not tried on macOS.
 - `--changed` and `--since` do not accept a path in another repository. `--since` does not see files that were not added to git. A path that is not on the disk is no error if it is in the index of git or in the compared changes (for example as deleted). Otherwise the exit code is 2.
-- The GitHub annotations were not tried in a real Actions run. Only the text that is written was tested.
 - If a build directory other than `target` is used and is not in `.gitignore`, the `.rs` files in it are checked too.
 - File names are compared byte by byte. On macOS, letters such as `ç`, `ş` and `ü` can be stored in a file name in two parts (NFD). Such a name does not match the one-part spelling (NFC) in `exclude`, `paths` and `.gitignore`, and its old findings look new when `--since` and `--baseline` are used together. These files are still checked.
 - `--fix` replaces the file with a new one. Permissions are kept, extra attributes such as Finder tags are not.
-- The tool was tried on Linux and on macOS 27.3 (Apple M4), built from source. On macOS the tests, all output formats, `--changed`, `--since`, `--baseline`, `--diff`, `--fix`, `--watch` and a check on an exFAT disk were run. `cargo install` was tried into a temporary directory. The speed was not measured separately. The Intel half of the Mac package was only started with Rosetta, never used on a real Intel Mac.
-- On Windows the tests run on a Windows Server 2022 machine of GitHub, and nobody has used the tool there by hand. Reports show paths with `\`, while the `--baseline` file, SARIF output and the `--diff` patch use `/` on every system. There is no completion script for PowerShell.
+- On Windows, reports show paths with `\`, while the `--baseline` file, SARIF output and the `--diff` patch use `/` on every system. There is no completion script for PowerShell.
